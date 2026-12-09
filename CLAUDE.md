@@ -34,11 +34,18 @@ campustwin/                 python package
   campus/                   osm_fetch.py, build.py (-> campus.json), sumo_net.py (netconvert),
                             walkgraph.py (OSM walking graph, places, all-pairs shortest paths)
   agents/population.py      synthetic agents + DayPlanner (timetable-driven trips)
+  agents/state.py           states_at(replay, T): who is in which building / outdoors at time T
   scenarios/normal_day.py   scenario 1 -> replay dict (paths + flat trips)
-  peds/ traffic/ metrics/   (later stages)
-scripts/                    check_install, hello_*, build_campus, run_normal_day, serve
-web/                        index.html, css/app.css, js/main.js (UI/player), js/scene.js (Three.js
-                            scene: sky, trees, facades), js/agents.js (Crowd: InstancedMesh replay)
+  peds/evacuation.py        scenario 6: indoor hydraulic egress (doors, flow, queues) + JuPedSim outdoors
+  metrics/density.py        DensityGrid (1 m cells, 3x3 window), peak map, hotspots
+  traffic/                  (Stage 7)
+scripts/                    check_install, hello_*, build_campus, run_normal_day, run_evacuation, serve
+web/                        index.html, css/app.css
+  js/main.js                core: load run, scenario picker, layers, info panel, player, picking
+  js/scene.js               Three.js scene (sky, trees, facades, labels, cameras, focusPoint)
+  js/agents.js              Crowd: normal-day trip replay (InstancedMesh)
+  js/evacuation.js          EvacCrowd: frame replay + density-coloured people + heatmap texture
+  js/modes/normal.js, js/modes/evacuation.js   per-scenario UI (setup(ctx) -> mode object)
 output/                     run outputs (gitignored)
 tests/                      pytest
 ```
@@ -54,8 +61,9 @@ uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e . pyt
 .venv/bin/python scripts/hello_jupedsim.py
 .venv/bin/python scripts/build_campus.py        # OSM -> data/campus.json + SUMO net (--refresh re-downloads)
 .venv/bin/python scripts/run_normal_day.py      # -> output/runs/normal_day/replay.json (5,000 agents)
+.venv/bin/python scripts/run_evacuation.py --trigger "Main Block" --time 11:30 --agents 1500
 .venv/bin/python scripts/serve.py               # viewer at http://localhost:8000/web/
-                                                # URL opts: ?t=12:05 &view=top &play &scenario=normal_day
+                                                # URL opts: ?scenario=<run id> &t=12:05|<sec> &view=top &play
 .venv/bin/python -m pytest -q
 ```
 
@@ -63,7 +71,7 @@ uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e . pyt
 - [x] 1. Plan + CLAUDE.md + scaffold + install check (SUMO & JuPedSim hello-world pass)
 - [x] 2. REVA map import (Nominatim verify → OSM) → SUMO net + zones + 3D static viewer
 - [x] 3. Agents + timetable + normal-day replay in viewer (+ realistic sky/trees/facades)
-- [ ] 4. Evacuation scenario (JuPedSim) + metrics  ← user's priority
+- [x] 4. Evacuation scenario (JuPedSim) + metrics  ← user's priority
 - [ ] 5. Event/fest crowd + density danger flags
 - [ ] 6. Class-change, canteen, library scenarios
 - [ ] 7. SUMO bus/parking/gate traffic + pedestrian coupling
@@ -85,8 +93,21 @@ start}, trips = flat [depart_s, path_id, dest_place, purpose] * n. The viewer in
 positions (no per-second frames). Population slider = first N agents (no re-run needed).
 Stage 4 (JuPedSim) will need per-frame trajectories instead -> add a second, frame-based format.
 
+## Evacuation (Stage 4)
+- Run = output/runs/evac-<building>-<hhmm>-<n>/ replay.json (meta, metrics, series, buildings+doors,
+  hotspots, density grid, assembly_points) + traj.bin (Int16 [frame][agent][x*10,y*10], -32768 = absent,
+  frame k at (k+1)*frame_dt). output/runs/index.json lists runs for the viewer picker.
+- Results (assumed params): 1500 ppl @ Main Block 11:30 -> all safe 9:45, worst door wait 3:12;
+  5000 ppl -> 21:07, Main Block door queue 563 / 14 min wait. Outdoor density stays < 1 p/m²:
+  indoor exits are the bottleneck on this open campus (exits per building is the key assumption).
+- Mode modules expose: title, range, startT, speeds, sunHour, clock, ticks, layers, population,
+  legendHTML, update, summaryHTML, bindSummary, buildingStats, tooltipExtra, refresh.
+
 ## Notes / gotchas
 - SUMO flows: don't combine `end` + `number` with `period`.
+- JuPedSim: `agents_in_range` returns an iterator (always truthy) -> use next(iter(...), None).
+  add_agent fails if < 2*radius from another agent -> spawn via free_spot(). Agents already inside
+  an exit stage count as arrived (don't add them).
 - JuPedSim pulls in PySide6/VTK (its optional visualiser) — large but harmless.
 - Viewer screenshot check: headless Chrome with `--use-angle=swiftshader --enable-unsafe-swiftshader
   --virtual-time-budget=8000 --screenshot=...` works for WebGL.

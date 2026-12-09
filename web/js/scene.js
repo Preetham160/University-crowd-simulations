@@ -394,6 +394,17 @@ export function createCampusScene(container, campus) {
     const dir = persp.position.clone().sub(controls3d.target).setY(0).normalize();
     flyTo(t.clone().add(dir.multiplyScalar(d)).setY(t.y + d * 0.75), t);
   }
+  function focusPoint(x, y, d = 140) {
+    if (camera === ortho) {
+      controlsTop.target.copy(v3(x, y));
+      ortho.position.set(x, 2000, -y);
+      ortho.zoom = 3; ortho.updateProjectionMatrix();
+      return;
+    }
+    const t = v3(x, y);
+    const dir = persp.position.clone().sub(controls3d.target).setY(0).normalize();
+    flyTo(t.clone().add(dir.multiplyScalar(d)).setY(d * 0.8), t);
+  }
   const resetView = () => (camera === ortho ? setTopDown(true) : flyTo(HOME.pos.clone(), HOME.target.clone()));
 
   function setTopDown(on) {
@@ -483,7 +494,7 @@ export function createCampusScene(container, campus) {
   });
 
   return {
-    scene, layers, pick, setHovered, setSelected, focusBuilding, resetView, setTopDown,
+    scene, layers, pick, setHovered, setSelected, focusBuilding, focusPoint, resetView, setTopDown,
     setSunHour, setColorMode, buildingMeshes,
     setAutoRotate: (on) => (controls3d.autoRotate = on),
     onFrame: (fn) => frameHooks.push(fn),

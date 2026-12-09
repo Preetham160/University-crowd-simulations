@@ -51,7 +51,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 
 /* ---------- side panels ---------- */
 .panel { width: 260px; padding: 18px; max-height: calc(100vh - 200px); overflow-y: auto; }
-.panel.left { top: 96px; left: 20px; }
+.panel.left { top: 132px; left: 20px; max-height: calc(100vh - 236px); }
 .panel.right { top: 96px; right: 20px; width: 300px; }
 .panel::-webkit-scrollbar { width: 0; }
 .panel section + section { margin-top: 20px; }
@@ -109,7 +109,7 @@ h2 { margin: 0 0 10px; font-size: 11px; font-weight: 600; letter-spacing: .08em;
 .play svg { width: 18px; height: 18px; }
 .play .i-pause, .playing .play .i-play { display: none; }
 .playing .play .i-pause { display: block; }
-.clock { width: 112px; flex: none; }
+.clock { width: 150px; flex: none; }
 .clock .time { font-size: 20px; font-weight: 600; letter-spacing: -0.02em; }
 .clock .phase { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .timeline { position: relative; flex: 1; min-width: 140px; padding-top: 10px; }
@@ -181,3 +181,26 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px;
 @keyframes spin { to { transform: rotate(360deg); } }
 
 @media (max-width: 900px) { .panel.left { display: none; } .notice { top: 92px; } }
+
+/* ---------- scenario picker ---------- */
+#scenario { margin-top: 6px; max-width: 230px; font: inherit; font-size: 12px; color: var(--text); cursor: pointer;
+  background: rgba(255,255,255,.06); border: 1px solid var(--glass-border); border-radius: 8px; padding: 4px 8px; outline: none; }
+#scenario option { background: #141a28; }
+
+/* ---------- density alert ---------- */
+.notice.alert { top: 62px; color: #fff; }
+.notice.alert.ok, .notice.alert:empty { display: none; }
+.notice.alert.warn { background: rgba(60, 40, 6, .8); border-color: rgba(255,181,71,.7); color: #ffd28a; }
+.notice.alert.danger { background: rgba(80, 10, 10, .85); border-color: #ff4d4d; color: #ffb3b3; }
+.notice.alert.danger .dot { background: #ff4d4d; }
+.coords { top: 104px !important; }
+.lvl-ok { color: #3ddc84; } .lvl-warn { color: #ffb547; } .lvl-danger { color: #ff5c5c; }
+
+/* ---------- result card ---------- */
+.result { margin-top: 10px; padding: 14px; border-radius: 14px; display: grid; gap: 10px;
+  background: linear-gradient(135deg, rgba(61,220,132,.14), rgba(124,156,255,.08)); border: 1px solid rgba(61,220,132,.25); }
+.result .k { font-size: 11px; color: var(--muted); }
+.result .big { font-size: 30px; font-weight: 700; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.result .mini { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; font-size: 11px; color: var(--muted); }
+.result .mini b { color: var(--text); font-weight: 600; }
+.stat .v small + small { margin-left: 4px; }

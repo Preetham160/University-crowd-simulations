@@ -29,11 +29,13 @@
     <div>
       <h1>CampusTwin</h1>
       <p id="campus-name">REVA University · Bengaluru</p>
+      <select id="scenario" title="Scenario run"></select>
     </div>
   </header>
 
   <!-- Assumption notice (required on every screen) -->
   <div class="notice"><span class="dot"></span>Numbers are assumed until calibrated</div>
+  <div class="notice alert ok" id="alert"></div>
 
   <!-- Left: layers + legend -->
   <aside class="glass panel left">
@@ -68,11 +70,7 @@
       <div class="ticks" id="ticks"></div>
       <input type="range" id="scrub" min="0" max="1" step="1" value="0" />
     </div>
-    <div class="seg" id="speed-seg">
-      <button data-speed="10">10×</button>
-      <button data-speed="60" class="on">60×</button>
-      <button data-speed="300">300×</button>
-    </div>
+    <div class="seg" id="speed-seg"></div>
     <span class="sep"></span>
     <label class="pop" title="Population (synthetic agents)">
       <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.4"/><path d="M16 14.2c2.8.2 5 2.6 5 5.8"/></svg>
