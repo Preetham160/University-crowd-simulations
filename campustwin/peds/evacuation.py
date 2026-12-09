@@ -23,7 +23,7 @@ from shapely.geometry import Point, Polygon
 from campustwin.agents.state import states_at
 from campustwin.metrics.density import DensityGrid
 from campustwin.timing import PH, live, progress as report_pct
-from campustwin.peds.common import building_doors, free_spot as _free_spot, inside as _inside, occupied as _occupied, walkable_area, door_width
+from campustwin.peds.common import building_doors, door_lanes, free_spot as _free_spot, inside as _inside, occupied as _occupied, walkable_area, door_width
 
 SENTINEL = -32768   # "not on the outdoor map" marker in the Int16 trajectory
 
@@ -39,6 +39,7 @@ class Door:
     max_queue: int = 0
     max_wait: float = 0.0
     passed: int = 0
+    lanes: list = field(default_factory=list)  # release spots across the door width (door_lanes)
 
 
 def run_evacuation(campus: dict, replay: dict, a: dict, alarm_time: int, trigger_id: str,
@@ -95,7 +96,8 @@ def run_evacuation(campus: dict, replay: dict, a: dict, alarm_time: int, trigger
                 if closed_doors and f"{b['id']}#{k}" in closed_doors:
                     continue
                 b_doors.setdefault(bi, []).append(len(doors))
-                doors.append(Door(bi, dxy, sxy, ev["specific_flow_p_per_m_s"] * door_width(b, ev)))
+                doors.append(Door(bi, dxy, sxy, ev["specific_flow_p_per_m_s"] * door_width(b, ev),
+                                  lanes=door_lanes(b, dxy, sxy, inner, door_width(b, ev), clearance)))
 
     occupants: dict[int, int] = {}
     outdoor_start = []
@@ -169,10 +171,11 @@ def run_evacuation(campus: dict, replay: dict, a: dict, alarm_time: int, trigger
         # release building occupants through doors (flow-limited, only into free space)
         for d in doors:
             while d.queue and d.queue[0][0] <= t and d.next_free <= t:
-                if _occupied(sim, d.spawn, clearance):
-                    break                                        # exit blocked by people outside
+                lane = next((q for q in d.lanes if not _occupied(sim, q, clearance)), None)
+                if lane is None:
+                    break                                        # every spot outside the door is taken
                 ready, i = d.queue.pop(0)
-                spawn(i, d.spawn)
+                spawn(i, lane)
                 exit_t[i] = t
                 d.max_wait = max(d.max_wait, t - ready)
                 d.next_free = t + 1 / d.flow

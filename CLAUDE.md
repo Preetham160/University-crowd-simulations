@@ -284,8 +284,8 @@ Stage 4 (JuPedSim) will need per-frame trajectories instead -> add a second, fra
   always check trade-offs in Compare). Class change, timetable only: SV Block +10 min -> peak path density
   1.89 -> 1.07 p/m² (-43%, real gain, 72 s); average door queue time is < 1 s at baseline -> nothing to gain
   (only screening winners are verified; clearly worse = "worse", not "within noise").
-- Model limit: wider doors give no gain because each door releases people at ONE spawn point outside
-  (outdoor space caps the flow); fix later by spreading the spawn over the door width.
+- Model limit (fixed after Stage 11, see the door fix in Stage 11): wider doors gave no gain because each door
+  released people at ONE spawn point outside.
 
 ## Natural-language control (Stage 10 part A)
 - "Ask" button: typed request -> POST /api/ask -> confirm card (summary, AI/keyword badge + note, "I assumed",
@@ -366,7 +366,12 @@ Stage 4 (JuPedSim) will need per-frame trajectories instead -> add a second, fra
   evacuation.exit_width_by_building, walking_speed.time_gap_s (JuPedSim CFSM gap, all crowd sims). Viewer notice:
   "Numbers are assumed until calibrated · 0 of 148 inputs measured" (GET /api/calibration). 148 = numeric leaves outside
   NOT_INPUTS sections, minus TECHNICAL_KEYS (dt, recording, ...).
-- Known issues (open): door release at one spot (doors achieve ~1/3 of assumed flow; wider doors show no gain);
+- Door fix (after Stage 11): door_lanes() in peds/common.py = release spots across the door width (one per 2R+0.1 m,
+  centre first) for evacuation + class change; runner.MODEL_VERSION {evacuation: 2, class_change: 2} re-keys their cache.
+  Evac 1500: all safe 9:45 -> 8:50, worst door wait 3:12 -> 2:23; 5000: 20:15 -> 19:53, Main Block doors 0.44 -> 0.70
+  p/(m s); wider Main Block doors now help (90% safe 14:00 -> 11:12). Class change unchanged (late 209 / 89), path peak
+  1.89 -> 2.22 p/m² (people leave faster). Presets + saved optimizer results re-run.
+- Known issues (open): doors still ~1/2 of assumed flow (people keep the door chosen at the start -> uneven doors);
   engine time gap untuned (bottleneck flow ~half of experiments); warn 4 p/m² late for moving crowds; nobody leaves
   campus at lunch; Fast Preview up to ±25%; indoor movement and SUMO traffic unvalidated; NBC figures unverified.
 

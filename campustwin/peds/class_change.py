@@ -27,7 +27,7 @@ from campustwin.agents.population import CLASS, PURPOSES, WORK, hm
 from campustwin.agents.state import states_at
 from campustwin.metrics.density import DensityGrid
 from campustwin.timing import PH, live, progress as report_pct
-from campustwin.peds.common import building_doors, free_spot, gate_openings, inside, occupied, walkable_area, door_width
+from campustwin.peds.common import building_doors, door_lanes, free_spot, gate_openings, inside, occupied, walkable_area, door_width
 
 SENTINEL = -32768
 
@@ -43,6 +43,7 @@ class Door:
     max_queue: int = 0
     max_wait: float = 0.0
     waits: list = field(default_factory=list)
+    lanes: list = field(default_factory=list)     # release spots across the door width (door_lanes)
 
 
 def run_class_change(campus: dict, replay: dict, a: dict, period: int, n_agents: int,
@@ -87,7 +88,9 @@ def run_class_change(campus: dict, replay: dict, a: dict, period: int, n_agents:
             continue
         for dxy, sxy in building_doors(campus["buildings"][bi], p["xy"], inner, ev):
             b_doors.setdefault(bi, []).append(len(doors))
-            doors.append(Door(bi, dxy, sxy, ev["specific_flow_p_per_m_s"] * door_width(campus["buildings"][bi], ev)))
+            w = door_width(campus["buildings"][bi], ev)
+            doors.append(Door(bi, dxy, sxy, ev["specific_flow_p_per_m_s"] * w,
+                              lanes=door_lanes(campus["buildings"][bi], dxy, sxy, inner, w, clearance)))
 
     def indoor_s(bi, v):
         """Walk to/from the stair + stairs for a random storey of building bi (0 if not a building)."""
@@ -168,9 +171,12 @@ def run_class_change(campus: dict, replay: dict, a: dict, period: int, n_agents:
         # building doors: release the queue head when the flow allows and the step outside is free
         queued = 0
         for d in doors:
-            while d.queue and d.queue[0][0] <= T and T >= d.next_free and not occupied(sim, d.spawn, clearance):
+            while d.queue and d.queue[0][0] <= T and T >= d.next_free:
+                lane = next((q for q in d.lanes if not occupied(sim, q, clearance)), None)
+                if lane is None:
+                    break                                        # every spot outside the door is taken
                 r_t, t = d.queue.pop(0)
-                add(t, d.spawn)
+                add(t, lane)
                 d.waits.append(T - r_t)
                 d.max_wait = max(d.max_wait, T - r_t)
                 d.next_free = T + 1 / d.flow

@@ -24,20 +24,20 @@ are left out of the conclusions.
 |---|---|---|---|---|
 | 1 | Free walking speed | mean 1.34 m/s (sd 0.25) | 1.24–1.37 m/s | ✅ within |
 | 2a | How many people the engine gets through a 0.8–1.2 m opening | 0.88–1.01 people per metre per second | 1.61–1.97 measured | ❌ about half |
-| 2b | How fast people leave the fire-drill building doors | 0.41–0.44 people/(m s) achieved | assumed 1.3 (guideline); 1.6–2.3 measured | ❌ well below |
-| 3 | Speed in crowds | 70–87% of Weidmann's speed up to 1 p/m², 25–55% above 1.5 p/m² | Weidmann (1993) curve | ❌ too slow when crowded |
-| 4 | Time to empty the alarm building | 6:37 (581 people), 17:10 (1,890 people) | hand calculation: 3:37 and 6:44 | ❌ ~2–2.5× longer |
+| 2b | How fast people leave the fire-drill building doors | 0.51–0.70 people/(m s) achieved (was 0.41–0.44 before the door fix) | assumed 1.3 (guideline); 1.6–2.3 measured | ❌ below |
+| 3 | Speed in crowds | 72–88% of Weidmann's speed up to 1 p/m², 25–55% above 1.5 p/m² | Weidmann (1993) curve | ❌ too slow when crowded |
+| 4 | Time to empty the alarm building | 5:49 (552 people), 16:49 (1,890 people) | hand calculation: 3:33 and 6:44 | ❌ ~1.6–2.5× longer |
 | 5 | Danger levels | warn 4, danger 5 people/m² | critical 2–4 (moving), 5 upper limit (standing) | ⚠️ lenient for moving crowds |
 
 **In short:**
 - **Walking speeds match** the research.
 - **Crowded movement is too slow.** As soon as people bunch up (at doors, gates and busy paths), the simulated crowd moves more slowly than real crowds do.
-- **Doors and gates are the cause.** The engine passes about half as many people through an opening as experiments measured. The building doors pass only about a third of the flow the model assumes, because each door releases people at a single spot outside.
+- **Doors and gates are the cause.** The engine passes about half as many people through an opening as experiments measured. The building doors pass about half the flow the model assumes: people step out slowly into the crowd outside, and each person keeps the door chosen at the start.
 
 **What this means for results:**
 - Times like "everyone is safe after 20 minutes" and door waiting times are **pessimistic**: likely longer than reality for the same inputs.
 - Peak crowding at doors and gates may be **overstated**, because queues build up more than they should.
-- Comparisons between options (before/after, the optimizer's ranking) are less affected, since both sides share the same bias. But gains from **wider doors** are hidden (see 2b).
+- Comparisons between options (before/after, the optimizer's ranking) are less affected, since both sides share the same bias.
 
 ## 1. Free walking speed
 
@@ -78,10 +78,13 @@ are left out of the conclusions.
 ### 2b. Building doors in the fire drill
 
 - **The assumption:** each door passes at most 1.3 people/(m s) (`evacuation.specific_flow_p_per_m_s`, an SFPE-style guideline value), and only when the spot just outside the door is free.
-- **What the doors achieve:** in the busiest minute, Main Block's 3 doors (1.8 m each) let out **2.2–2.4 people/s**. That is **0.41–0.44 people/(m s)**, about a third of the assumed value.
-- **The cause:** a person can only step out when the single release point outside is clear, so how fast people walk away (2a) caps the door flow.
-- **Consequence:** this is also why **wider doors show no gain** in the what-if panel and the optimizer, a known limit since Stage 9.
-- **Fix:** spread the release over the door's width and calibrate the engine gap (2a).
+- **Door fix (2026-12-09):** at first each door released people at **one** spot outside. Main Block's 3 doors (1.8 m each) then let out only 2.2–2.4 people/s in the busiest minute, i.e. 0.41–0.44 people/(m s), and wider doors showed no gain. Now each door has release spots side by side across its width (one per 0.5 m body width: 3 for a 1.8 m door), and a person steps out at any free one.
+- **What the doors achieve now:** 2.75–3.78 people/s in the busiest minute, i.e. **0.51–0.70 people/(m s)**, still about half the assumed value. Per door, the busiest minute reaches 1.1–1.7 of the 2.34 people/s limit.
+- **Why it is still below:**
+  - people step out into a crowd that moves slowly (the engine gap, 2a);
+  - everyone is assigned a door at the start and doesn't switch, so one door finished after 7 minutes while another ran until 17 minutes (5,000-person run).
+- **Wider doors now help:** in the 5,000-person drill, 2.4 m doors on Main Block cut the time until 90% are safe from 14:00 to 11:12. The optimizer verifies a 10% shorter longest door wait (13:18 → 11:54 for its best option).
+- **Next:** calibrate the engine gap (2a), and consider letting waiting people switch to a free door.
 
 ### 2c. Event gates
 
@@ -89,21 +92,21 @@ The busiest minute at the Stadium event gates was 0.87 people/(m s) at Main Gate
 
 ## 3. Speed vs crowding (fundamental diagram)
 
-- **How we measured it:** `validate_density_speed.py` takes every walking person, every second, in the event, class-change and 5,000-person fire-drill runs (1.9 million person-seconds). For each, it records walking speed and the local density (our 3 × 3 m measure). People still waiting to start are excluded.
+- **How we measured it:** `validate_density_speed.py` takes every walking person, every second, in the event, class-change and 5,000-person fire-drill runs (1.9 million person-seconds; rerun after the door fix). For each, it records walking speed and the local density (our 3 × 3 m measure). People still waiting to start are excluded.
 - **The published curve:** Weidmann (1993), as given by Kretz (2009): v = 1.34 · (1 − exp(−1.913 · (1/ρ − 1/5.4))).
 
 | Density (people/m²) | Samples | Our mean speed (m/s) (middle 50%) | Weidmann (m/s) | Ours / Weidmann |
 |---|---|---|---|---|
-| 0–0.25 | 743,906 | 1.17 (0.98–1.35) | 1.34 | 0.87 |
-| 0.25–0.5 | 579,536 | 0.94 (0.80–1.04) | 1.33 | 0.70 |
-| 0.5–1.0 | 234,365 | 0.91 (0.80–1.02) | 1.23 | 0.74 |
-| 1.0–1.5 | 133,334 | 0.68 (0.50–0.82) | 0.94 | 0.72 |
-| 1.5–2.0 | 71,104 | 0.40 (0.28–0.51) | 0.73 | 0.55 |
-| 2.0–2.5 | 77,792 | 0.26 (0.14–0.36) | 0.53 | 0.48 |
+| 0–0.25 | 702,670 | 1.18 (0.99–1.36) | 1.34 | 0.88 |
+| 0.25–0.5 | 561,614 | 0.96 (0.80–1.10) | 1.33 | 0.72 |
+| 0.5–1.0 | 280,026 | 0.92 (0.80–1.03) | 1.23 | 0.75 |
+| 1.0–1.5 | 133,553 | 0.68 (0.50–0.82) | 0.94 | 0.72 |
+| 1.5–2.0 | 71,349 | 0.40 (0.28–0.51) | 0.73 | 0.55 |
+| 2.0–2.5 | 77,832 | 0.26 (0.14–0.36) | 0.53 | 0.48 |
 | 2.5–3.0 | 38,079 | 0.14 (0.00–0.22) | 0.41 | 0.34 |
 | 3.0–4.0 | 32,708 | 0.07 (0.00–0.10) | 0.29 | 0.25 |
 
-- **Within?** Roughly at low density (0.87 of Weidmann's speed). ❌ Below the curve when crowded: 25–55% of it above 1.5 people/m².
+- **Within?** Roughly at low density (0.88 of Weidmann's speed). ❌ Below the curve when crowded: 25–55% of it above 1.5 people/m².
 - **Meaning:** the same cautious gap as in 2a. Dense places in our runs move too slowly, and the people stuck there also raise the measured density. This is a likely reason the event venue front and the Main Gate reach "warn" levels.
 - **Caveats:**
   - Low-density speeds include people turning corners and slowing near their destination.
@@ -122,11 +125,11 @@ The two runs share these inputs and differ only in how many people are inside th
 
 | Run | People inside | Simulation | Hand calc @ 1.3 (guideline) | @ 1.9 (measured) | @ flow the doors really achieve |
 |---|---|---|---|---|---|
-| 1,500 on campus | 581 | **6:37** | 3:37 | 3:11 | 6:37 (0.41) |
-| 5,000 on campus | 1,890 | **17:10** | 6:44 | 5:19 | 15:28 (0.44) |
+| 1,500 on campus | 552 | **5:49** | 3:33 | 3:08 | 5:35 (0.51) |
+| 5,000 on campus | 1,890 | **16:49** | 6:44 | 5:19 | 10:34 (0.70) |
 
-- **Within?** ❌ The simulation takes 1.8–2.5× longer than the hand calculation with the guideline flow.
-- **Plausibility:** using the flow the doors actually achieve, the hand calculation matches the simulation (to within 10% for the 5,000-person run). So the simulation is internally consistent, and the gap comes entirely from 2b.
+- **Within?** ❌ The simulation takes 1.6–2.5× longer than the hand calculation with the guideline flow (before the door fix: 1.8–2.5×).
+- **Plausibility:** using the flow the doors actually achieve in their busiest minute, the hand calculation matches the 1,500-person run (5:35 vs 5:49). For 5,000 people it predicts 10:34 against the simulated 16:49. The difference is the uneven use of doors (2b): the last door to finish sets the time.
 - **Meaning:** evacuation times are **pessimistic** for the assumed doors. Remember too that the number of doors and their widths are themselves ASSUMPTIONS (1 exit per 100 m of facade, 1.8 m wide).
 
 **India's National Building Code 2016, Part 4 (Fire and Life Safety)** is a sanity check here, not proof of compliance:

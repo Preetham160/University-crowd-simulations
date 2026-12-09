@@ -73,6 +73,24 @@ def free_spot(sim, inner: Polygon, xy, clearance: float, max_r: float = 3.0):
     return None
 
 
+def door_lanes(b: dict, door_xy, spawn, inner: Polygon, width: float, spacing: float) -> list[tuple]:
+    """Release spots just outside a door, side by side along the facade across the door's width (one per body
+    width `spacing`), centre first. People step out at any free spot, so one person standing outside no longer
+    blocks the whole door, and wider doors get more spots (Stage 11 fix, docs/validation.md §2b)."""
+    ring = Polygon(b["footprint"]).exterior
+    s = ring.project(Point(door_xy))
+    a, c = ring.interpolate(s - 0.5), ring.interpolate(s + 0.5)        # facade direction at the door
+    tx, ty = c.x - a.x, c.y - a.y
+    L = math.hypot(tx, ty) or 1
+    n = max(1, int(width / spacing + 1e-9))
+    lanes = []
+    for o in sorted(((k - (n - 1) / 2) * spacing for k in range(n)), key=abs):
+        q = inside(inner, (spawn[0] + tx / L * o, spawn[1] + ty / L * o))
+        if all(math.dist(q, x) >= 0.9 * spacing for x in lanes):      # spots pushed together at a corner: keep one
+            lanes.append(q)
+    return lanes
+
+
 def door_width(b: dict, ev: dict) -> float:
     """Clear width of a building's exit doors (what-if/optimizer may widen them per building)."""
     return ev.get("exit_width_by_building", {}).get(b["name"], ev["exit_width_m"])

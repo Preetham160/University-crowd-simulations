@@ -167,7 +167,7 @@ Coordinates are local metres around the campus centre (x = east, y = north). Dev
   - *Corridor crowding* is only an **estimate** (people walking indoors ÷ an assumed corridor area). It is labelled as such and never raises danger flags.
   - Danger flags come only from simulated outdoor density.
 - **Model limits:**
-  - Wider doors release people at one point outside, so widening shows little gain.
+  - Doors pass only about half the assumed flow: people keep the door chosen at the start, and the crowd outside moves slowly.
   - Nobody leaves campus at lunch, so closing a gate at lunch has little effect.
   - Fast Preview is approximate: up to ±25% on some measures. It is used only for screening, and always labelled.
 - **Not predictions:**

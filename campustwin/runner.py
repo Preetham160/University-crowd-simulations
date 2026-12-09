@@ -24,6 +24,11 @@ CACHE = whatif.RUNS / "cache.json"
 _cache_lock = threading.Lock()
 
 
+# Bumped when a scenario's model changes, so cached runs from the old model are not reused (2: doors release
+# people across their width, Stage 11). Scenarios not listed keep their original cache keys.
+MODEL_VERSION = {"evacuation": 2, "class_change": 2}
+
+
 def request(scenario: str, args: dict | None = None, wi: dict | None = None, mode: str = "full",
             seed: int | None = None, frames: bool = True) -> dict:
     """Normalised run request (only what changes the result goes into the cache key)."""
@@ -31,7 +36,8 @@ def request(scenario: str, args: dict | None = None, wi: dict | None = None, mod
     return {"scenario": scenario, "args": {k: v for k, v in (args or {}).items() if k in flags and v not in (None, "")},
             "whatif": {k: v for k, v in whatif.parse(json.dumps(wi or {})).items() if k in controls},
             "mode": mode if scenario in whatif.PREVIEW else "full", "seed": seed, "frames": frames,
-            **({"measured": fp} if (fp := calibration.fingerprint()) else {})}   # new measurements -> new runs
+            **({"measured": fp} if (fp := calibration.fingerprint()) else {}),
+            **({"model": MODEL_VERSION[scenario]} if scenario in MODEL_VERSION else {})}   # new measurements -> new runs
 
 
 def key(req: dict) -> str:

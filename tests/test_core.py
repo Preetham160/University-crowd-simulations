@@ -89,3 +89,20 @@ def test_weidmann_curve_matches_published_points():
     assert weidmann_speed(0.01) == pytest.approx(1.34, abs=0.01)     # free speed at near-zero density
     assert weidmann_speed(5.4) == pytest.approx(0, abs=1e-6)         # walking stops at the maximum density
     assert 0 < weidmann_speed(2.0) < weidmann_speed(1.0) < 1.34      # slower in denser crowds
+
+
+def test_doors_release_people_across_their_width():
+    """A 1.8 m door has 3 release spots and a 2.4 m door 4, one body width (0.5 m) apart, all outside the building."""
+    from shapely.geometry import Point, Polygon
+    from campustwin.peds.common import building_doors, door_lanes, walkable_area
+    from campustwin.whatif import load_campus
+    campus = load_campus()
+    a = load_assumptions()
+    inner = walkable_area(campus)
+    b = next(x for x in campus["buildings"] if x["name"] == "Main Block")
+    dxy, sxy = building_doors(b, b["center"], inner, a["evacuation"])[0]
+    assert len(door_lanes(b, dxy, sxy, inner, 1.8, 0.5)) == 3
+    lanes = door_lanes(b, dxy, sxy, inner, 2.4, 0.5)
+    assert len(lanes) == 4
+    assert all(np.hypot(p[0] - q[0], p[1] - q[1]) >= 0.45 for i, p in enumerate(lanes) for q in lanes[i + 1:])
+    assert not any(Polygon(b["footprint"]).contains(Point(p)) for p in lanes)
