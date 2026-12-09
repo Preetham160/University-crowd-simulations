@@ -50,6 +50,14 @@ of the real campus, so you can ask *"what happens if…"* before it happens on t
 
 ![Best change panel](docs/img/optimizer.png)
 
+## Quick start
+
+```bash
+make run          # first time: installs, builds the campus, simulates a normal day; then serves the viewer
+```
+
+Then open http://localhost:8000/web/. `make help` lists the other commands: `presets`, `test`, `smoke`, `validate`, `campus` and `clean`.
+
 ## Setup
 
 Needs **Python 3.12** and [uv](https://docs.astral.sh/uv/). SUMO and JuPedSim come as pip wheels, so nothing else needs installing. Python 3.14 is too new for some of the wheels.
