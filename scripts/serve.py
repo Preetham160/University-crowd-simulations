@@ -15,6 +15,7 @@ Serves the repo root (localhost only) so the viewer can load data/ and output/ f
   WS   /ws/live?job=<job>      live frames + progress of a running crowd run (one viewer at a time); the client
                                may send "pause", "resume" or "cancel"
 """
+import errno
 import json
 import sys
 import http.server
@@ -211,6 +212,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
 
 port = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
-with http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler) as srv:
+try:
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler)
+except OSError as e:
+    if e.errno != errno.EADDRINUSE:
+        raise
+    sys.exit(f"Port {port} is already in use - probably the viewer is already running (open "
+             f"http://localhost:{port}/web/).\nStop it with:  kill $(lsof -t -iTCP:{port} -sTCP:LISTEN)\n"
+             f"or use another port:  make run PORT=8001   (or scripts/serve.py 8001)")
+with srv:
     print(f"CampusTwin viewer: http://localhost:{port}/web/   (Ctrl+C to stop)")
     srv.serve_forever()

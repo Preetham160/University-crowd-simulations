@@ -1,6 +1,7 @@
 # CampusTwin — common commands.   `make run` = set up whatever is missing, then open the viewer server.
 #
 #   make run        install (first time), build the campus, simulate a normal day, serve http://localhost:8000/web/
+#                   (port busy? `make run PORT=8001`)
 #   make setup      only create .venv and install packages
 #   make campus     rebuild the campus model after editing campus_overrides.yaml / calibration.yaml
 #   make presets    pre-compute the demo scenarios + what-if presets (several minutes, cached afterwards)
@@ -12,12 +13,13 @@
 
 PY    := .venv/bin/python
 VENV  := .venv/.installed
-URL   := http://localhost:8000/web/
+PORT  ?= 8000
+URL   := http://localhost:$(PORT)/web/
 
 .PHONY: run setup campus serve presets test smoke validate clean help
 
 help:
-	@sed -n '1,11p' Makefile | sed 's/^# \{0,1\}//'
+	@sed -n '1,12p' Makefile | sed 's/^# \{0,1\}//'
 
 run: setup data/sumo/campus.net.xml output/runs/normal_day/replay.json serve
 
@@ -45,7 +47,7 @@ campus: setup
 
 serve:
 	@echo "Open $(URL)   (Ctrl+C to stop)"
-	$(PY) scripts/serve.py
+	$(PY) scripts/serve.py $(PORT)
 
 presets: setup data/sumo/campus.net.xml output/runs/normal_day/replay.json
 	$(PY) scripts/run_presets.py
