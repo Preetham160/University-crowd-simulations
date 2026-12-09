@@ -7,7 +7,7 @@ Writes output/runs/<run>/replay.json + traj.bin and adds the run to output/runs/
 import argparse
 import json
 
-from campustwin.config import ROOT, load_assumptions, RUNS
+from campustwin.config import load_assumptions, RUNS
 from campustwin.peds.class_change import run_class_change
 from campustwin.scenarios.normal_day import run as run_normal_day
 from campustwin import whatif
@@ -33,7 +33,7 @@ campus = whatif.load_campus(a)
 if wi.keys() & whatif.PLAN_KEYS:   # stagger / rain / gates: re-plan the normal day (same seed)
     replay = run_normal_day(a=a)
 else:
-    replay = json.loads((ROOT / "output/runs/normal_day/replay.json").read_text())
+    replay = json.loads((RUNS / "normal_day/replay.json").read_text())
 start = a["timetable"]["periods"][args.period - 1][0]
 print(f"Class change into period {args.period} ({start}), {args.agents} agents")
 PH.lap("load inputs / re-plan normal day")

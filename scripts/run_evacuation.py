@@ -8,7 +8,7 @@ import json
 import re
 
 from campustwin.agents.population import hm
-from campustwin.config import ROOT, load_assumptions, RUNS
+from campustwin.config import load_assumptions, RUNS
 from campustwin.peds.evacuation import run_evacuation
 from campustwin.scenarios import normal_day
 from campustwin import whatif
@@ -26,7 +26,7 @@ wi = whatif.parse(args.whatif)
 a = whatif.apply(load_assumptions(), wi)
 a = whatif.apply_mode(a, args.mode)
 campus = whatif.load_campus(a)
-day_file = ROOT / "output/runs/normal_day/replay.json"
+day_file = RUNS / "normal_day/replay.json"
 if wi.keys() & whatif.PLAN_KEYS:            # rain / gates / timings change who is where: re-plan the day
     day = normal_day.run(a=a)
 else:

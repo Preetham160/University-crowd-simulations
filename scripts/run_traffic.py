@@ -41,7 +41,7 @@ a = whatif.apply_mode(a, args.mode)
 campus = whatif.load_campus(a)
 # the plan: re-planned in-process when the what-if changes it (bus fleet, rain, timings)
 plan = (run_normal_day(a=a) if wi.keys() & whatif.PLAN_KEYS
-        else json.loads((ROOT / "output/runs/normal_day/replay.json").read_text()))
+        else json.loads((RUNS / "normal_day/replay.json").read_text()))
 net = ROOT / "data/sumo/campus.net.xml"
 print(f"Morning {a['traffic']['window'][0]}–{a['traffic']['window'][1]}, {args.agents} agents")
 PH.lap("load inputs / re-plan normal day")
