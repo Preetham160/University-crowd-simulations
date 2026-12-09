@@ -45,7 +45,11 @@ export function setupWhatIf({ runs, runId, replay, params }) {
   $(".x", sheet).onclick = close;
   sheet.onclick = (e) => { if (e.target === sheet) close(); };
   addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
-  const open = (html) => { body.innerHTML = html; sheet.classList.add("open"); };
+  const open = (html, wide = false) => {
+    body.innerHTML = html;
+    $(".sheet", sheet).classList.toggle("wide", wide);
+    sheet.classList.add("open");
+  };
 
   // -------------------------------------------------------------- compare
   const sameScenario = runs.filter((r) => r.scenario === scenario && r.kpis);
@@ -337,11 +341,112 @@ export function setupWhatIf({ runs, runId, replay, params }) {
     }
   }
 
+  // -------------------------------------------------------------- optimizer (Stage 9)
+  const fmtU = (v, unit) => (v == null ? "–" : unit === "s" ? mmss(v) : unit === "p/m2" ? `${v.toFixed(2)} p/m²` : fmt(Math.round(v)));
+  const CAT = { free: "free", low: "low", medium: "medium", construction: "construction" };
+  async function optimizeSheet() {
+    open(`<h3>Optimizer</h3><p class="lead">Loading…</p>`);
+    spec = spec ?? await fetch("/api/whatif/spec").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    if (!spec) return open(`<h3>Optimizer</h3><p class="lead">Needs the local server: <span class="mono">.venv/bin/python scripts/serve.py</span>.</p>`);
+    const O = spec.optimizer, metrics = O.metrics[scenario];
+    if (!metrics) return open(`<h3>Optimizer</h3><p class="lead">Pick an evacuation, event, class-change, canteen & library or
+      buses & parking run first — the optimizer improves one of those.</p>`);
+    const args = scenario === "facilities" || !me.args ? (me.args ?? O.defaults[scenario]) : me.args;
+    open(`
+      <h3>Optimizer</h3>
+      <p class="lead">Tests changes to <b>${esc(me.label.split(" · what-if")[0])}</b>, screens them
+        ${["evacuation", "event", "class_change"].includes(scenario) ? "in Fast Preview" : ""} in parallel, re-runs the best 3 in Full Accuracy
+        over several seeds and recommends one only if its gain is bigger than the seed-to-seed noise.</p>
+      <div class="warnbox">Numbers are assumed until calibrated. <b>Recommendations are only as reliable as the assumed inputs.</b></div>
+      <section class="grp"><h4>Goal</h4><div class="grid">
+        <label class="fld"><span>Minimise</span><select id="op-metric">${metrics.map(([m, l]) => `<option value="${m}">${esc(l)}</option>`).join("")}</select></label>
+        <label class="fld"><span>Budget (screening runs)</span><input id="op-budget" type="number" min="5" max="200" value="${O.budget}"/></label>
+        <label class="fld"><span>Seeds per verified variant</span><input id="op-seeds" type="number" min="2" max="5" value="${O.seeds}"/></label>
+      </div>
+      <div class="chips" id="op-filter" style="margin-top:12px">${O.filters.map(([k, l], i) =>
+        `<button class="pill keep ${i ? "" : "on"}" data-f="${k}">${l}</button>`).join("")}</div></section>
+      <div class="runbar"><div class="desc"><span class="muted">Baseline: ${esc(Object.entries(args).map(([k, v]) => `${k} ${v}`).join(" · "))}</span></div>
+        <button class="btn" id="op-run">Optimize</button></div>
+      <div class="job" id="op-job"></div><div id="op-res"></div>`, true);
+    let filter = "all";
+    body.querySelectorAll("#op-filter .pill").forEach((b) => (b.onclick = () => {
+      body.querySelectorAll("#op-filter .pill").forEach((x) => x.classList.toggle("on", x === b));
+      filter = b.dataset.f;
+    }));
+    $("#op-run").onclick = async () => {
+      const r = await fetch("/api/optimize", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scenario, metric: $("#op-metric").value, budget: +$("#op-budget").value,
+          seeds: +$("#op-seeds").value, filter, args }) });
+      const j = await r.json();
+      if (!r.ok) { $("#op-job").innerHTML = `<div class="err">${esc(j.error)}</div>`; return; }
+      poll();
+    };
+    // show the last result for this scenario, and pick up a running optimization
+    const last = await fetch("../output/optimizer/index.json").then((r) => (r.ok ? r.json() : [])).catch(() => []);
+    const mine = last.filter((x) => x.scenario === scenario).at(-1);
+    if (mine) show(mine.id);
+    const st = await fetch("/api/optimize").then((r) => r.json());
+    if (st.state === "running") poll();
+
+    async function poll() {
+      $("#op-run").disabled = true;
+      const j = await fetch("/api/optimize").then((r) => r.json());
+      if (j.state === "running") {
+        $("#op-job").innerHTML = `<div class="prog"><span class="spin"></span><div class="pbar"><div style="width:${j.pct}%"></div></div>
+          <b>${j.done}/${j.total}</b><button class="btn ghost small" id="op-cancel">Cancel</button></div>
+          <div class="phase">${esc(j.phase)} · ${j.pct}% of this phase</div>`;
+        $("#op-cancel").onclick = () => fetch("/api/optimize/cancel", { method: "POST" });
+        return setTimeout(poll, 1500);
+      }
+      $("#op-run").disabled = false;
+      $("#op-job").innerHTML = j.state === "error" ? `<div class="err">${esc(j.error)}</div>` : j.state === "cancelled" ? `<div class="err">Cancelled.</div>` : "";
+      if (j.state === "done") show(j.result_id);
+    }
+
+    async function show(id) {
+      const R = await fetch(`../output/optimizer/${id}/result.json`, { cache: "no-store" }).then((r) => r.json());
+      const u = R.unit, b = R.baseline, rec = R.recommendation;
+      const rows = [...R.verified.map((r) => ({ ...r, full: true })), ...R.screened.map((r) => ({ ...r, full: false }))];
+      const verdict = (r) => !r.full ? (r.mode === "preview" ? `<span class="tagm pv">preview – approximate</span>`
+          : `<span class="tagm noise">screened · 1 seed</span>`) :
+        r.worse ? `<span class="tagm worse">worse</span>` : r.within_noise ? `<span class="tagm noise">within noise</span>` : `<span class="tagm real">real gain</span>`;
+      const pct = (r) => r.pct == null ? "–" : `<span class="${r.pct < 0 ? "better" : r.pct > 0 ? "worse" : ""}">${r.pct > 0 ? "+" : ""}${r.pct.toFixed(1)}%</span>`;
+      $("#op-res").innerHTML = `
+        ${rec ? `<div class="recbox"><div class="k">Recommended change · ${esc(rec.cost)}</div><b>${esc(rec.name)}</b>
+            <div class="big">${fmtU(b.full_mean, u)} → ${fmtU(rec.value, u)} <small>${rec.pct.toFixed(0)}% · range ${fmtU(rec.min, u)}–${fmtU(rec.max, u)} over ${rec.n_seeds} seeds</small></div>
+            <p>${esc(rec.sentence)}</p></div>`
+          : `<div class="recbox none"><div class="k">No recommendation</div><p>${esc(R.no_recommendation)}</p></div>`}
+        <div class="oneline" style="font-size:12px;color:var(--muted)">Minimise <b>${esc(R.metric_label)}</b> · ${R.runs_screening} screening runs
+          (${R.screen_mode === "preview" ? "Fast Preview" : "full"}${R.sampled ? ", variants randomly sampled to fit the budget" : ""}) + ${R.runs_verification} Full Accuracy runs ·
+          search filter: ${esc(R.cost_filter.replace("_", " "))} · baseline (Full, ${R.seeds} seeds) ${fmtU(b.full_mean, u)}
+          (${fmtU(b.full_min, u)}–${fmtU(b.full_max, u)}, noise ±${fmtU(b.noise_std, u)}) · ${Math.round(R.seconds)} s</div>
+        <div class="chips" id="op-view" style="margin:12px 0 4px"><span class="muted" style="font-size:11px">Show:</span>
+          <button class="pill keep on" data-v="all">All</button><button class="pill keep" data-v="no_construction">No construction</button>
+          <button class="pill keep" data-v="free">Timetable / free only</button></div>
+        <table class="kpis opt"><thead><tr><th>#</th><th>Variant</th><th>${esc(R.metric_label)}</th><th>vs baseline</th><th>Cost</th><th>Mode</th></tr></thead>
+          <tbody>${rows.map((r, i) => `<tr data-cat="${r.category}"><td>${i + 1}</td>
+            <td>${esc(r.name)}${r.full ? ` <small>(${fmtU(r.min, u)}–${fmtU(r.max, u)})</small>` : ""}</td>
+            <td>${fmtU(r.value, u)}</td><td>${pct(r)}</td><td><span class="cost ${CAT[r.category]}">${esc(r.cost)}</span></td><td>${verdict(r)}</td></tr>`).join("")}</tbody></table>
+        <div class="actions">
+          <a class="btn ghost" href="../output/optimizer/${id}/table.csv" download="${id}.csv">Export CSV</a>
+          ${rec && rec.run_id && b.run_id ? `<a class="btn" href="?scenario=${rec.run_id}&compare=${b.run_id}">Compare baseline vs recommended</a>` : ""}</div>`;
+      body.querySelectorAll("#op-view .pill").forEach((btn) => (btn.onclick = () => {
+        body.querySelectorAll("#op-view .pill").forEach((x) => x.classList.toggle("on", x === btn));
+        const v = btn.dataset.v;
+        body.querySelectorAll("table.opt tbody tr").forEach((tr) => {
+          const c = tr.dataset.cat;
+          tr.style.display = v === "all" || (v === "free" ? c === "free" : c !== "construction") ? "" : "none";
+        });
+      }));
+    }
+  }
+
   // -------------------------------------------------------------- buttons + URL
   const bar = document.createElement("div");
   bar.className = "glass actions-bar";
   bar.innerHTML = `<button id="btn-whatif"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>What-if</button>
-    <button id="btn-compare"><svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Compare</button>`;
+    <button id="btn-compare"><svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Compare</button>
+    <button id="btn-optimize"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6L20 9.3l-4 4 1 5.7-5-2.8-5 2.8 1-5.7-4-4 5.4-.7z"/></svg>Optimize</button>`;
   document.body.append(bar);
   if (me.mode === "preview") {                 // never let a preview pass as a final result
     const tag = document.createElement("div");
@@ -350,8 +455,10 @@ export function setupWhatIf({ runs, runId, replay, params }) {
     document.body.append(tag);
   }
   $("#btn-whatif").onclick = whatIf;
+  $("#btn-optimize").onclick = optimizeSheet;
   const defaultBefore = () => me.base ?? sameScenario.find((r) => r.id !== runId && !r.whatif)?.id ?? sameScenario.find((r) => r.id !== runId)?.id;
   $("#btn-compare").onclick = () => compare(params.get("compare") ?? defaultBefore(), runId);
   if (params.has("compare")) compare(params.get("compare"), runId);
   else if (params.has("whatif")) whatIf();
+  else if (params.has("optimize")) optimizeSheet();
 }

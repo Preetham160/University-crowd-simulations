@@ -357,3 +357,26 @@ table.kpis { width: 100%; border-collapse: collapse; margin-top: 10px; font-vari
 .notice:not(.alert):not(.preview-tag) { z-index: 40; }
 .sheet-wrap { padding-top: 64px; }
 .sheet { max-height: calc(100vh - 100px); }
+/* ---------- Stage 9: optimizer ---------- */
+.pill.keep.on { background: rgba(124,156,255,.18); border-color: rgba(124,156,255,.6); color: var(--text); text-decoration: none; }
+.recbox { margin-top: 16px; padding: 16px 18px; border-radius: 16px; border: 1px solid rgba(61,220,132,.4);
+  background: linear-gradient(135deg, rgba(61,220,132,.16), rgba(79,227,193,.04)); }
+.recbox.none { border-color: rgba(255,181,71,.4); background: linear-gradient(135deg, rgba(255,181,71,.12), rgba(255,181,71,.02)); }
+.recbox .k { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.recbox > b { display: block; font-size: 17px; margin: 4px 0; }
+.recbox .big { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; color: #3ddc84; font-variant-numeric: tabular-nums; }
+.recbox .big small { font-size: 12px; color: var(--muted); font-weight: 500; letter-spacing: 0; }
+.recbox p { margin: 8px 0 0; line-height: 1.5; }
+table.opt td:nth-child(2) { text-align: left; max-width: 300px; }
+table.opt th:nth-child(2) { text-align: left; }
+table.opt td small { color: var(--faint); }
+table.opt .better { color: #3ddc84; font-weight: 600; } table.opt .worse { color: #ff7a7a; }
+.tagm { font-size: 10px; font-weight: 600; padding: 3px 7px; border-radius: 999px; white-space: nowrap; }
+.tagm.pv { background: rgba(255,181,71,.12); color: var(--warn); }
+.tagm.noise { background: rgba(139,148,171,.15); color: #b9c0d3; }
+.tagm.real { background: rgba(61,220,132,.15); color: #3ddc84; }
+.cost { font-size: 11px; white-space: nowrap; }
+.cost.free { color: #3ddc84; } .cost.low { color: #9fd3ff; } .cost.medium { color: var(--warn); } .cost.construction { color: #ff9a7a; }
+.sheet.wide { width: min(1080px, calc(100vw - 40px)); }
+table.opt td:nth-child(2) { max-width: 460px; }
+.tagm.worse { background: rgba(255,92,92,.15); color: #ff7a7a; }

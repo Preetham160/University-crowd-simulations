@@ -73,6 +73,11 @@ def free_spot(sim, inner: Polygon, xy, clearance: float, max_r: float = 3.0):
     return None
 
 
+def door_width(b: dict, ev: dict) -> float:
+    """Clear width of a building's exit doors (what-if/optimizer may widen them per building)."""
+    return ev.get("exit_width_by_building", {}).get(b["name"], ev["exit_width_m"])
+
+
 def building_doors(b: dict, door_xy, inner: Polygon, ev: dict) -> list[tuple]:
     """Exit positions on a building's facade: the path-facing door plus extra ones spread evenly."""
     poly = Polygon(b["footprint"])

@@ -40,14 +40,16 @@ def cached(req: dict) -> str | None:
     if not CACHE.exists():
         return None
     rid = json.loads(CACHE.read_text()).get(key(req))
-    return rid if rid and (whatif.RUNS / rid / "replay.json").exists() else None
+    return rid if rid and (whatif.RUNS / rid / "replay.json").exists() and index_entry(rid) else None
 
 
 def remember(req: dict, rid: str):
-    with _cache_lock:
+    with _cache_lock, whatif.locked("cache"):
         c = json.loads(CACHE.read_text()) if CACHE.exists() else {}
         c[key(req)] = rid
-        CACHE.write_text(json.dumps(c, indent=0))
+        tmp = CACHE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(c, indent=0))
+        tmp.replace(CACHE)
 
 
 def index_entry(rid: str) -> dict | None:

@@ -27,7 +27,7 @@ from campustwin.agents.population import CLASS, PURPOSES, WORK, hm
 from campustwin.agents.state import states_at
 from campustwin.metrics.density import DensityGrid
 from campustwin.timing import PH, progress as report_pct
-from campustwin.peds.common import building_doors, free_spot, gate_openings, inside, occupied, walkable_area
+from campustwin.peds.common import building_doors, free_spot, gate_openings, inside, occupied, walkable_area, door_width
 
 SENTINEL = -32768
 
@@ -87,7 +87,7 @@ def run_class_change(campus: dict, replay: dict, a: dict, period: int, n_agents:
             continue
         for dxy, sxy in building_doors(campus["buildings"][bi], p["xy"], inner, ev):
             b_doors.setdefault(bi, []).append(len(doors))
-            doors.append(Door(bi, dxy, sxy, ev["specific_flow_p_per_m_s"] * ev["exit_width_m"]))
+            doors.append(Door(bi, dxy, sxy, ev["specific_flow_p_per_m_s"] * door_width(campus["buildings"][bi], ev)))
 
     def indoor_s(bi, v):
         """Walk to/from the stair + stairs for a random storey of building bi (0 if not a building)."""

@@ -23,7 +23,7 @@ from shapely.geometry import Point, Polygon
 from campustwin.agents.state import states_at
 from campustwin.metrics.density import DensityGrid
 from campustwin.timing import PH, progress as report_pct
-from campustwin.peds.common import building_doors, free_spot as _free_spot, inside as _inside, occupied as _occupied, walkable_area
+from campustwin.peds.common import building_doors, free_spot as _free_spot, inside as _inside, occupied as _occupied, walkable_area, door_width
 
 SENTINEL = -32768   # "not on the outdoor map" marker in the Int16 trajectory
 
@@ -94,7 +94,7 @@ def run_evacuation(campus: dict, replay: dict, a: dict, alarm_time: int, trigger
                 if closed_doors and f"{b['id']}#{k}" in closed_doors:
                     continue
                 b_doors.setdefault(bi, []).append(len(doors))
-                doors.append(Door(bi, dxy, sxy, ev["specific_flow_p_per_m_s"] * ev["exit_width_m"]))
+                doors.append(Door(bi, dxy, sxy, ev["specific_flow_p_per_m_s"] * door_width(b, ev)))
 
     occupants: dict[int, int] = {}
     outdoor_start = []
@@ -233,7 +233,7 @@ def run_evacuation(campus: dict, replay: dict, a: dict, alarm_time: int, trigger
         buildings_out.append({
             "id": b["id"], "name": b["name"], "occupants": n, "cleared_s": round(cleared.get(bi, t), 1),
             "trigger": b["id"] == trigger_id, "series": b_series[bi],
-            "doors": [{"xy": list(d.xy), "width": ev["exit_width_m"], "passed": d.passed,
+            "doors": [{"xy": list(d.xy), "width": door_width(campus["buildings"][d.building], ev), "passed": d.passed,
                        "max_queue": d.max_queue, "max_wait_s": round(d.max_wait, 1)} for d in ds]})
     worst_door = max((dd | {"building": bo["name"]} for bo in buildings_out for dd in bo["doors"]),
                      key=lambda d: d["max_wait_s"], default=None)

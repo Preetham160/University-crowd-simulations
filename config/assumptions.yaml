@@ -301,3 +301,43 @@ presets:
     args: {agents: 5000, source: "normal_day"}
     whatif: {rain: true}
     note: "Rainy day: fewer people on the lawns, more in the canteens and library."
+
+optimizer:
+  # Stage 9 optimizer (AI feature A). Search ranges, costs and defaults are ASSUMPTIONS — edit freely.
+  budget: 30                 # max screening runs (Fast Preview where available), baseline included
+  seeds: 3                   # Full Accuracy verification: runs per variant (default seed + extra seeds)
+  top_k: 3                   # variants verified in Full Accuracy
+  combine_top: 3             # best single changes that get combined (pairs + all of them)
+  noise_factor: 2            # a gain is real only if > noise_factor x baseline seed-to-seed std AND ranges don't overlap
+  random_seed: 1             # for sampling variants when the list is longer than the budget
+  # cost labels: category (used by the filters) + plain text
+  costs:
+    timetable: {category: free, label: "free: timetable change"}
+    signage: {category: free, label: "free: signage / stewarding"}
+    staff: {category: low, label: "low: extra staff / equipment"}
+    procedure: {category: low, label: "low: faster procedure"}
+    bus: {category: medium, label: "medium: bus operating cost"}
+    construction_exit: {category: construction, label: "construction: new exit"}
+    construction_door: {category: construction, label: "construction: wider door"}
+    construction_gate: {category: construction, label: "construction: wider gate"}
+  # which buildings may get a new exit / wider doors (academic blocks + library)
+  exit_candidates: ["Main Block", "Swami Vivekananda Block", "East Block (unnamed in OSM)", "Science Block",
+                    "Central Block (unnamed in OSM)", "REVA University Library"]
+  variants:
+    offsets: {values: [5, 10, 15], cost: timetable}           # department offset per academic block (min)
+    exit_add: {delta: 1, cost: construction_exit}
+    exit_width: {width_m: 2.4, cost: construction_door}       # from evacuation.exit_width_m (1.8 m)
+    gate_shift: {fraction: 0.5, cost: signage}                # send half of one gate's crowd to another gate
+    gate_close: {cost: staff}                                 # close one outer gate (stewards elsewhere)
+    gate_width: {add_m: 2, cost: construction_gate}
+    counters: {add: [1, 2, 3], cost: staff}                   # extra serving counters per canteen
+    library_gates: {add: [1, 2], cost: staff}                 # extra library entry gates
+    extra_shuttles: {values: [2, 4, 6, 8, 10], cost: bus}
+    gate_check: {values: [6, 4], cost: procedure}             # car check seconds (e.g. RFID tags)
+  # baseline settings per scenario when none are given (CLI --args overrides)
+  defaults:
+    evacuation: {trigger: "Main Block", time: "11:30", agents: 1500}
+    event: {venue: "Stadium", attendance: 3000, start: "18:00"}
+    class_change: {period: 3, agents: 5000}
+    facilities: {agents: 5000, source: "normal_day"}
+    traffic: {agents: 5000}

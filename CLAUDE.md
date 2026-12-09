@@ -33,6 +33,8 @@ data/campus.json            GENERATED campus model used by sims + viewer (commit
 data/sumo/campus.net.xml    GENERATED SUMO network (gitignored)
 campustwin/                 python package
   config.py  geo.py         assumptions loader; LocalFrame lat/lon <-> metres
+  optimize.py               Stage 9 optimizer: METRICS, variants() from assumptions `optimizer`, combine(),
+                            optimize() (screen -> verify -> noise verdict), save() -> output/optimizer/<id>/
   runner.py                 run manager: cache (sha1 of request -> output/runs/cache.json), Queue (parallel
                             subprocesses, @@progress parsing, cancel). Used by serve.py and the optimizer
   timing.py                 PH.lap() wall-clock phase timer + progress() '@@progress <pct> <phase>' lines
@@ -56,7 +58,8 @@ campustwin/                 python package
 scripts/                    check_install, hello_*, build_campus, run_normal_day, run_evacuation, run_event,
                             run_class_change, run_facilities, run_traffic, reindex (KPIs + cache keys for old
                             runs), profile_run (cProfile by phase), run_presets (demo presets, cached),
-                            serve (static + /api/whatif/spec + /api/runs [+ /<job>, /<job>/cancel])
+                            run_optimizer, serve (static + /api/whatif/spec + /api/runs [+ /<job>, /<job>/cancel]
+                            + /api/optimize [+ /cancel])
 web/                        index.html, css/app.css
   js/main.js                core: load run, scenario picker, layers, info panel, player, picking
   js/scene.js               Three.js scene (sky, trees, facades, labels, cameras, focusPoint)
@@ -92,9 +95,11 @@ uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e . pyt
 .venv/bin/python scripts/run_event.py --mode preview [--no-frames] [--seed 9]   # Fast Preview / metrics only
 .venv/bin/python scripts/reindex.py             # recompute KPIs + cache keys in output/runs/index.json
 .venv/bin/python scripts/run_presets.py         # pre-compute the demo presets + baselines (parallel, cached)
+.venv/bin/python scripts/run_optimizer.py --scenario evacuation --metric door_wait --budget 30 [--seeds 3]
+    [--filter all|no_construction|free_only] [--args '{"agents": 5000}']     # -> output/optimizer/<id>/
 .venv/bin/python scripts/serve.py               # viewer at http://localhost:8000/web/ (+ what-if API)
                                                 # URL opts: ?scenario=<run id> &t=12:05|<sec> &view=top &play
-                                                #           &compare=<before run id> &whatif
+                                                #           &compare=<before run id> &whatif &optimize
 .venv/bin/python -m pytest -q
 ```
 
@@ -107,7 +112,7 @@ uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e . pyt
 - [x] 6. Class-change, canteen, library scenarios (+ exam season, department offsets, corridor estimate)
 - [x] 7. SUMO bus/parking/gate traffic + pedestrian coupling
 - [x] 8. What-if control panel + before/after comparison
-- [ ] 9. Optimizer (AI feature A)
+- [x] 9. Optimizer (AI feature A)
 - [ ] 10. Natural-language control (AI feature B) + live streaming
 - [ ] 11. Tests, README, validation vs benchmarks, calibration data list
 
@@ -230,6 +235,34 @@ Stage 4 (JuPedSim) will need per-frame trajectories instead -> add a second, fra
 - Compare: headline-metric one-liner ("After is worse by 63% on late for class (209 -> 340), but better on
   ..."), verdict cards, KPI difference table, 2 charts over time per scenario (compare.curves; index "curves").
   Notice "Numbers are assumed until calibrated" stays above the sheets.
+
+## Optimizer (Stage 9)
+- Metrics (lower = better, KPI keys of metrics/compare.py): evacuation clear_time (t_total) | door_wait;
+  event peak_density (worst gate/path) | clear_time (egress_all); class change path_density | queue_time
+  (door_wait_mean) | corridor_density (ESTIMATE, labelled); facilities canteen_queue_time | library_queue_time;
+  traffic gate_wait (gate_am) | gate_queue (gate_queue_max).
+- Variants + cost labels in assumptions `optimizer` (ASSUMPTION): offsets 5/10/15 per block (free: timetable),
+  new exit / wider doors 2.4 m on exit_candidates (construction), gate_shift 50% gate->gate (free: signage),
+  close a gate (low: staff), widen a gate +2 m (construction), counters +1..3 / library gates +1..2 (low),
+  extra shuttles 2..10 (medium: bus), gate check 6/4 s (low: procedure). New what-if keys: exit_width,
+  gate_width, gate_shift, library_gates. Filters: all | no_construction | free_only.
+- Search: baseline + singles (Preview where whatif.PREVIEW, else full; random sample if > budget-5) ->
+  pairs + all of the best combine_top improving singles (different slots) within budget -> top_k verified in
+  Full with `seeds` seeds (None, 101, 202; default seed keeps frames) -> real gain only if mean gain >
+  noise_factor x baseline pstdev AND max(variant) < min(baseline); otherwise "within noise", never recommended.
+- UI: Optimize button (sheet: metric, budget, seeds, filter, progress/cancel, recommended box with seed range +
+  plain sentence, ranked table with Full/preview/within-noise tags, show-filter, CSV, compare baseline vs rec).
+- Bug found + fixed: parallel runs overwrote each other's index.json entries -> whatif.locked() (fcntl) +
+  atomic replace for index.json and cache.json; cache hit requires the index entry.
+- Results (5000 unless noted, ASSUMED inputs): evacuation 1500 clear time -> no reliable improvement (best
+  -2.6% within ±14 s noise). Evacuation 5000 worst door wait: new Main Block exit 13:34 -> 12:48 (-6%, seeds
+  12:34–13:09 vs baseline 13:20–13:48) = real gain, 1:45 wall. Canteen queue time: SV + Main + East Block +5 min
+  10:00 -> 8:48 (-12%), 8 s — but staggering raised late-for-class in Stage 6/8 (single-metric optimizer:
+  always check trade-offs in Compare). Class change, timetable only: SV Block +10 min -> peak path density
+  1.89 -> 1.07 p/m² (-43%, real gain, 72 s); average door queue time is < 1 s at baseline -> nothing to gain
+  (only screening winners are verified; clearly worse = "worse", not "within noise").
+- Model limit: wider doors give no gain because each door releases people at ONE spawn point outside
+  (outdoor space caps the flow); fix later by spreading the spawn over the door width.
 
 ## Run speed (Stage 8 part A)
 - Profiled by phase (cProfile can't see inside JuPedSim/SUMO C++ -> PH.lap timers; every run prints the table).

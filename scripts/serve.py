@@ -7,17 +7,40 @@ Serves the repo root (localhost only) so the viewer can load data/ and output/ f
   GET  /api/runs               all jobs of this server session
   GET  /api/runs/<job>         one job: {state, pct, phase, log, run_id, error, seconds}
   POST /api/runs/<job>/cancel  stop a queued or running job
+  POST /api/optimize           {scenario, metric, budget, seeds, filter, args} -> starts the optimizer (one at a time)
+  GET  /api/optimize           its state: {state, phase, done, total, pct, result_id, error}
+  POST /api/optimize/cancel    stop it (running simulations are terminated)
 """
 import json
 import sys
 import http.server
+import threading
 
-from campustwin import runner, whatif
+from campustwin import optimize as opt, runner, whatif
 from campustwin.config import ROOT, load_assumptions
 
 A = load_assumptions()
 QUEUE = runner.Queue(A["runs"]["ui_parallel"])     # viewer runs: one at a time by default (queued)
 BASE = {}                                          # job id -> run id it was started from (for compare)
+
+
+OPT = {"state": "idle", "phase": "", "done": 0, "total": 0, "pct": 0, "result_id": None, "error": None, "cancel": False}
+
+
+def run_optimizer(body: dict):
+    """Background thread: the Stage 9 optimizer with progress + cancel, result saved to output/optimizer/."""
+    def progress(phase, done, total, pct):
+        OPT.update(phase=phase, done=done, total=total, pct=round(pct))
+    try:
+        res = opt.optimize(body["scenario"], body["metric"], load_assumptions(), whatif.load_campus(),
+                           args=body.get("args"), budget=body.get("budget"), seeds=body.get("seeds"),
+                           cost_filter=body.get("filter", "all"), progress=progress, cancelled=lambda: OPT["cancel"])
+        if OPT["cancel"]:
+            OPT.update(state="cancelled", phase="cancelled")
+        else:
+            OPT.update(state="done", phase="done", result_id=opt.save(res), pct=100)
+    except Exception as e:                          # report, don't kill the server
+        OPT.update(state="error", error=f"{type(e).__name__}: {e}")
 
 
 def view(job):
@@ -48,6 +71,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self.send_json(whatif.spec(load_assumptions()))
         if p == "/api/runs":
             return self.send_json([view(j) for j in QUEUE.jobs])
+        if p == "/api/optimize":
+            return self.send_json({k: v for k, v in OPT.items() if k != "cancel"})
         if p.startswith("/api/runs/"):
             job = QUEUE.get(p.split("/")[3])
             return self.send_json(view(job)) if job else self.send_json({"error": "no such job"}, 404)
@@ -55,6 +80,18 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         p = self.path.split("?")[0].rstrip("/")
+        if p == "/api/optimize/cancel":
+            OPT["cancel"] = True
+            return self.send_json({"cancelled": OPT["state"] == "running"})
+        if p == "/api/optimize":
+            body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))
+            if OPT["state"] == "running":
+                return self.send_json({"error": "an optimization is already running"}, 409)
+            if body.get("metric") not in opt.METRICS.get(body.get("scenario"), {}):
+                return self.send_json({"error": "unknown scenario / metric"}, 400)
+            OPT.update(state="running", phase="starting", done=0, total=0, pct=0, result_id=None, error=None, cancel=False)
+            threading.Thread(target=run_optimizer, args=(body,), daemon=True).start()
+            return self.send_json({k: v for k, v in OPT.items() if k != "cancel"})
         if p.startswith("/api/runs/") and p.endswith("/cancel"):
             ok = QUEUE.cancel(p.split("/")[3])
             return self.send_json({"cancelled": ok}, 200 if ok else 409)

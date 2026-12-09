@@ -8,7 +8,9 @@ A what-if is a plain dict, e.g.
 Run scripts accept it as --whatif '<json>' and call apply() on the loaded assumptions. Every changed
 number is still an ASSUMPTION; the what-if only changes which assumption is used.
 """
+import contextlib
 import copy
+import fcntl
 import hashlib
 import json
 
@@ -17,6 +19,19 @@ from campustwin.config import ROOT
 RUNS = ROOT / "output/runs"
 # what-if keys that change the normal-day plan (so scenarios built on it must re-plan in-process)
 PLAN_KEYS = {"rain", "offsets", "closed_gates", "extra_shuttles"}
+
+
+@contextlib.contextmanager
+def locked(name: str = "index"):
+    """Exclusive lock for read-modify-write of output/runs/*.json: parallel runs (separate processes) would
+    otherwise overwrite each other's entries."""
+    RUNS.mkdir(parents=True, exist_ok=True)
+    with open(RUNS / f".{name}.lock", "w") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(fh, fcntl.LOCK_UN)
 
 
 def parse(s: str | None) -> dict:
@@ -61,6 +76,16 @@ def apply(a: dict, wi: dict) -> dict:
         a["arrival"]["gate_share"].pop(name, None)
         a["event"]["arrival_share"].pop(name, None)
     a["evacuation"]["exit_delta"] = {**a["evacuation"].get("exit_delta", {}), **wi.get("exit_delta", {})}
+    a["evacuation"]["exit_width_by_building"] = {**a["evacuation"].get("exit_width_by_building", {}),
+                                                 **wi.get("exit_width", {})}
+    for frm, to, frac in wi.get("gate_shift", []):       # send a share of one gate's crowd to another gate
+        for share in (a["event"]["arrival_share"], a["arrival"]["gate_share"]):
+            if frm in share and to in share:
+                moved = share[frm] * float(frac)
+                share[frm] -= moved
+                share[to] += moved
+    if wi.get("library_gates"):
+        a["facilities"]["library"]["entry_gates"] = int(wi["library_gates"])
     if wi.get("extra_shuttles"):
         a["arrival"]["extra_shuttles"] = a["departure"]["extra_shuttles"] = int(wi["extra_shuttles"])
     if wi.get("no_campus_parking"):
@@ -77,9 +102,13 @@ def apply(a: dict, wi: dict) -> dict:
 def load_campus(a: dict | None = None) -> dict:
     """data/campus.json with the what-if's closed gates removed (wall stays closed there)."""
     campus = json.loads((ROOT / "data/campus.json").read_text())
-    closed = set(((a or {}).get("whatif") or {}).get("closed_gates", []))
+    wi = (a or {}).get("whatif") or {}
+    closed = set(wi.get("closed_gates", []))
     if closed:
         campus["points"] = [p for p in campus["points"] if not (p["kind"] == "gate" and p["name"] in closed)]
+    for p in campus["points"]:                         # wider gate openings (event)
+        if p["kind"] == "gate" and p["name"] in wi.get("gate_width", {}):
+            p["width_m"] = float(wi["gate_width"][p["name"]])
     return campus
 
 
@@ -95,6 +124,11 @@ def describe(wi: dict) -> str:
     for k, v in wi.get("exit_delta", {}).items():
         if v:
             parts.append(f"{k.split(' (')[0]} {'+' if v > 0 else ''}{v} exit{'s' if abs(v) > 1 else ''}")
+    parts += [f"{k.split(' (')[0]} doors {v:g} m" for k, v in wi.get("exit_width", {}).items()]
+    parts += [f"{k.split(' (')[0]} gate {v:g} m wide" for k, v in wi.get("gate_width", {}).items()]
+    parts += [f"{int(100 * f)}% of {a.split(' (')[0]} → {b.split(' (')[0]}" for a, b, f in wi.get("gate_shift", [])]
+    if wi.get("library_gates"):
+        parts.append(f"library {wi['library_gates']} entry gates")
     if wi.get("extra_shuttles"):
         parts.append(f"+{wi['extra_shuttles']} shuttles")
     if wi.get("no_campus_parking"):
@@ -148,7 +182,6 @@ def register(rid: str, scenario: str, label: str, result: dict, args: dict, wi: 
     hidden = metrics-only run (optimizer screening): kept for comparisons, not shown in the picker."""
     from campustwin.metrics.compare import curves, kpis
     f = RUNS / "index.json"
-    idx = json.loads(f.read_text()) if f.exists() else []
     label += f" · what-if: {describe(wi)}" if wi else ""
     label += f" · seed {seed}" if seed is not None and rid.find(f"-s{seed}") >= 0 else ""
     label += " · preview – approximate" if mode == "preview" else ""
@@ -158,8 +191,12 @@ def register(rid: str, scenario: str, label: str, result: dict, args: dict, wi: 
         entry["hidden"] = True
     if wi:
         entry["whatif"], entry["base"] = wi, base
-    idx = [x for x in idx if x["id"] != rid] + [entry]
-    f.write_text(json.dumps(idx, indent=1))
+    with locked("index"):
+        idx = json.loads(f.read_text()) if f.exists() else []
+        idx = [x for x in idx if x["id"] != rid] + [entry]
+        tmp = f.with_suffix(".tmp")
+        tmp.write_text(json.dumps(idx, indent=1))
+        tmp.replace(f)                                   # atomic: readers never see a half-written file
     # cache: the same request (from the viewer, the CLI or the optimizer) is answered from disk next time
     from campustwin import runner
     seed_key = seed if seed is not None and f"-s{seed}" in rid else None
@@ -172,13 +209,13 @@ def register(rid: str, scenario: str, label: str, result: dict, args: dict, wi: 
 SCENARIOS = {
     "normal_day": ("run_normal_day.py", {"agents": "--agents"}, ["rain", "offsets", "closed_gates"], "~10 s"),
     "evacuation": ("run_evacuation.py", {"trigger": "--trigger", "time": "--time", "agents": "--agents"},
-                   ["rain", "exit_delta"], "~25 s"),
+                   ["rain", "exit_delta", "exit_width"], "~25 s"),
     "event": ("run_event.py", {"venue": "--venue", "attendance": "--attendance", "start": "--start"},
-              ["rain", "closed_gates"], "~3 min"),
+              ["rain", "closed_gates", "gate_width", "gate_shift"], "~3 min"),
     "class_change": ("run_class_change.py", {"period": "--period", "agents": "--agents"},
-                     ["rain", "offsets", "exit_delta"], "~30 s"),
+                     ["rain", "offsets", "exit_delta", "exit_width"], "~30 s"),
     "facilities": ("run_facilities.py", {"agents": "--agents", "source": "--source"},
-                   ["rain", "offsets", "counters", "seats", "closed_gates"], "~2 s"),
+                   ["rain", "offsets", "counters", "seats", "closed_gates", "library_gates"], "~2 s"),
     "traffic": ("run_traffic.py", {"agents": "--agents"},
                 ["extra_shuttles", "no_campus_parking", "gate_check", "vph", "footbridge"], "~1.5 min"),
 }
@@ -208,6 +245,7 @@ def spec(a: dict) -> dict:
             "population": a["population"], "rain": a["rain"],
         },
         "presets": [{**pr, **preset_runs(pr)} for pr in a.get("presets", [])],
+        "optimizer": optimizer_spec(a),
     }
 
 
@@ -236,3 +274,13 @@ def command(scenario: str, args: dict, wi: dict) -> list[str]:
     if wi:
         cmd += ["--whatif", json.dumps(wi)]
     return cmd
+
+
+def optimizer_spec(a: dict) -> dict:
+    """Metric choices per scenario + defaults for the optimizer sheet."""
+    from campustwin import optimize as opt
+    oc = a["optimizer"]
+    return {"metrics": {sc: [[m, v[1]] for m, v in ms.items()] for sc, ms in opt.METRICS.items()},
+            "budget": oc["budget"], "seeds": oc["seeds"], "defaults": oc["defaults"],
+            "filters": [["all", "All changes"], ["no_construction", "No construction"],
+                        ["free_only", "Timetable / free only"]]}

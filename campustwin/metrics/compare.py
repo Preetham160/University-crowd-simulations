@@ -27,7 +27,9 @@ def kpis(scenario: str, r: dict) -> list[dict]:
                 _k("not_arrived", "Did not reach an assembly point", m["not_arrived"])]
     if scenario == "event":
         m = r["metrics"]
-        return [_k("venue_peak", "Venue peak density", m["venue_peak_density"], "p/m2"),
+        gate_peak = max((g["peak_density"] for g in r["gates"]), default=0)
+        return [_k("worst_density", "Worst gate / path density", max(gate_peak, m["path_peak_density"]), "p/m2"),
+                _k("venue_peak", "Venue peak density", m["venue_peak_density"], "p/m2"),
                 _k("path_peak", "Path peak density", m["path_peak_density"], "p/m2"),
                 _k("gate_peak", "Worst gate density", max((g["peak_density"] for g in r["gates"]), default=0), "p/m2"),
                 _k("gate_queue", "Worst gate ingress queue", max((g["max_ingress_queue"] for g in r["gates"]), default=0)),
@@ -40,6 +42,7 @@ def kpis(scenario: str, r: dict) -> list[dict]:
                 _k("late_crowd", "Late because of crowding", m["late_due_to_crowding"]),
                 _k("delay", "Average crowding delay", m["crowding_delay_mean_s"], "s"),
                 _k("door_wait", "Worst door wait", m["door_wait_max_s"], "s"),
+                _k("door_wait_mean", "Average door queue time", m["door_wait_mean_s"], "s"),
                 _k("peak_walking", "Peak people walking at once", m["peak_walking"]),
                 _k("path_peak", "Path peak density", m["path_peak_density"], "p/m2"),
                 _k("corridor", "Est. average corridor density (info only)", m["corridor_peak_est"], "p/m2", better="none")]
@@ -57,6 +60,7 @@ def kpis(scenario: str, r: dict) -> list[dict]:
         am, pm = r["am"]["metrics"], r["pm"]["metrics"]
         return [_k("late_class", "Late for 1st class because of traffic", am["late_first_class_due_to_traffic"]),
                 _k("gate_am", "Avg gate queue time (morning)", am["gate_wait_mean_s"], "s"),
+                _k("gate_queue_max", "Longest gate queue (morning)", am["gate_queue_max"]),
                 _k("bus_late", "Buses late at the bay (avg, morning)", am["bus_late_mean_s"], "s"),
                 _k("car_delay", "Campus car delay (avg, morning)", am["campus_vehicle_delay_mean_s"], "s"),
                 _k("bay_wait", "Wait at the bus bay (avg, evening)", pm["bay_wait_mean_s"], "s"),
