@@ -25,6 +25,9 @@ class Agent:
     origin: int                  # place index where the day starts
     trips: list = field(default_factory=list)   # [depart_s, from_idx, to_idx, purpose]
     gone_at: int | None = None   # time the agent leaves the model (bus departs, car leaves...)
+    bus: int | None = None       # bus number (bus riders)
+    override: int | None = None  # arrival time imposed by a coupled simulation (Stage 7: SUMO)
+    arrive_t: int = 0            # time the agent appears at its origin (bus bay, parking, gate, hostel)
 
 
 class DayPlanner:
@@ -82,10 +85,13 @@ class DayPlanner:
 
     def leave_to(self, ag: Agent) -> tuple[int, int]:
         """Exit place and (for bus) the departure time decided later."""
-        return {"bus": self.bus_bay, "parking": self.parking, "hostel": ag.origin}.get(ag.home, ag.origin), 0
+        # drivers return to the lot they parked in (origin; set by the traffic coupling)
+        return {"bus": self.bus_bay, "parking": ag.origin, "hostel": ag.origin}.get(ag.home, ag.origin), 0
 
     # ---------- population ----------
-    def make_agents(self, n: int) -> list[Agent]:
+    def make_agents(self, n: int, arrivals: dict | None = None) -> list[Agent]:
+        """arrivals (optional, from the traffic coupling): {agent index: (arrival_s, origin place or None)}.
+        Random draws are unchanged, so everything except those arrivals stays the same."""
         a = self.a
         roles = a["population"]["share"]
         homes = a["population"]["home_zone_share"]
@@ -106,6 +112,10 @@ class DayPlanner:
                 origin = gate_by_name[name]
             agents.append(Agent(role, home, self.speed(), origin))
         self._plan_buses(agents)
+        for i, (t, origin) in (arrivals or {}).items():
+            agents[i].override = int(t)
+            if origin is not None:
+                agents[i].origin = origin
         for ag in agents:
             (self.plan_student if ag.role == "student" else self.plan_worker)(ag)
         return agents
@@ -115,11 +125,14 @@ class DayPlanner:
         riders = [ag for ag in agents if ag.home == "bus"]
         times = [hm(t) for t in self.a["arrival"]["bus_times"]]
         cap = self.a["arrival"]["bus_capacity"]
-        self.buses_needed = -(-len(riders) // cap)
+        extra = self.a["arrival"].get("extra_shuttles", 0)
+        self.buses_needed = -(-len(riders) // cap) + extra
         for k, ag in enumerate(riders):
-            bus = k // cap                                   # bus number
+            # bus number: fill buses in order; with extra shuttles, spread riders evenly over all buses
+            bus = k // cap if not extra else k * self.buses_needed // len(riders)
             slot = times[bus % len(times)]
             ag.arrive_at = slot + (k % cap) * 2              # ~2 s per person stepping off
+            ag.bus = bus
 
     # ---------- day plans ----------
     def plan_student(self, ag: Agent):
@@ -129,6 +142,7 @@ class DayPlanner:
         else:
             t = self.window(a["arrival"]["hostel" if ag.home == "hostel" else
                               "parking" if ag.home == "parking" else "walk_in"])
+        t = ag.arrive_t = t if ag.override is None else ag.override
         home_block = self.pick(self.academic, self.cap)
         here, free_at = ag.origin, t
         first = True
@@ -163,6 +177,7 @@ class DayPlanner:
     def plan_worker(self, ag: Agent):
         a, r = self.a, self.rng
         t = ag.arrive_at if ag.home == "bus" else self.window(a["arrival"]["faculty_staff"])
+        t = ag.arrive_t = t if ag.override is None else ag.override
         base = self.pick(self.work, self.cap)
         here, free_at = self.go(ag, ag.origin, base, t, ARRIVE)
         if ag.role == "faculty":                              # teach ~3 periods, possibly elsewhere

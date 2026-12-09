@@ -90,12 +90,14 @@ arrival:
   faculty_staff: ["08:00", "08:45"]
   bus_times: ["08:15", "08:25", "08:35", "08:45"]   # buses arrive at the bus bay
   bus_capacity: 50
+  extra_shuttles: 0          # what-if: buses added to the morning fleet (riders spread evenly over all buses)
   # which outer gate walk-ins use (by gate name in campus_overrides.yaml)
   gate_share: {"Main Gate (assumed)": 0.6, "Back Gate": 0.25, "West Gate (unnamed in OSM)": 0.15}
 
 departure:
   # ASSUMPTION
   bus_times: ["16:00", "16:20", "16:45", "17:15"]
+  extra_shuttles: 0          # what-if: extra buses per departure time (riders spread evenly)
   linger_prob: 0.2          # students who stay after class (library/lawn/food)
   linger_until: ["16:30", "18:30"]
   linger_choice: {library: 0.34, lawn: 0.33, food: 0.33}
@@ -219,3 +221,38 @@ exam_season:
     linger_prob: 0.5
     linger_until: ["17:00", "19:15"]
     linger_choice: {library: 0.75, food: 0.15, lawn: 0.10}
+
+traffic:
+  # ASSUMPTIONS for Stage 7 (SUMO): morning peak road traffic, buses, parking, gate. No counts yet.
+  window: ["07:30", "10:00"]         # morning arrivals
+  window_pm: ["15:45", "19:00"]      # evening departures
+  pm:
+    walk_to_vehicle_s: 60            # from reaching the lot to driving off
+    bus_arrive_before_min: 10        # return buses reach the bay this long before departure time
+    gate_to_bay_walk_s: 45           # riders are released at the gate this long before reaching the bay
+    board_s_per_person: 2
+    bus_max_wait_min: 10             # a bus leaves at most this long after its time; latecomers take the next bus
+  # OSM has no maxspeed here. Campus roads (highway=service) are opened to vehicles (SUMO's default
+  # closes them) at a low campus speed.
+  road_speed_kmh: {highway.primary: 40, highway.secondary: 35, highway.tertiary: 30,
+                   highway.unclassified: 25, highway.residential: 25, highway.service: 15}
+  # Through traffic on Bellahalli Main Road (each direction), and its vehicle mix.
+  background_vph_per_direction: 300
+  background_mix: {car: 0.35, two_wheeler: 0.5, truck: 0.1, bus: 0.05}
+  # How "parking" agents come (one person per vehicle: car-pooling ignored).
+  mode_split: {car: 0.4, two_wheeler: 0.6}
+  from_north_share: 0.5            # share of campus traffic arriving from the north end of the road
+  vehicle_gate: "Main Gate (assumed)"
+  gate_check_s: {car: 8, two_wheeler: 4}     # security check at the vehicle gate (boom barrier)
+  bus_bay_layby: true             # ASSUMPTION: the 60 x 10 m bay is a lay-by (buses leave the lane);
+                                   # false = buses stop in the kerb lane (blocks traffic behind them)
+  bus_jitter_min: 3                # buses arrive within +/- this of their slot (bus_times)
+  bus_alight_s_per_person: 1.5
+  bus_min_dwell_s: 30
+  # Parking spaces: lot area / m2_per_car_space; a two-wheeler uses two_wheeler_space of a car space.
+  parking: {m2_per_car_space: 25, two_wheeler_space: 0.25, spaces: {}}
+  # SUMO sublane model lets two-wheelers filter between cars (0 = off). It jams on lane changes
+  # in this net (vehicles stall mid-road), so it is off; two-wheelers then queue like small cars.
+  sublane_m: 0
+  pedestrians_on_road: true        # riders/drivers walk on SUMO sidewalks + crossings to the gate
+  record_every_s: 2

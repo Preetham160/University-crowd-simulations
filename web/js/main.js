@@ -58,7 +58,7 @@ picker.onchange = () => { location.search = `?scenario=${picker.value}`; };
 
 const ctx = { view, campus, replay, traj, $, fmt, hhmm, toSec, swatch, drawArea,
   select: (m) => select(m), setTime: (t) => setTime(t) };
-const MODES = { normal_day: "normal", evacuation: "evacuation", event: "event", class_change: "classchange", facilities: "facilities" };
+const MODES = { normal_day: "normal", evacuation: "evacuation", event: "event", class_change: "classchange", facilities: "facilities", traffic: "traffic" };
 let mode = null;
 if (replay) mode = await (await import(`./modes/${MODES[replay.meta.scenario] ?? "normal"}.js`)).setup(ctx);
 

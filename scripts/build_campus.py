@@ -21,7 +21,7 @@ campus = build(assumptions, features, ROOT / "data" / "campus_overrides.yaml")
 out = ROOT / "data" / "campus.json"
 out.write_text(json.dumps(campus, separators=(",", ":")))
 
-net = build_net(roads_xml, ROOT / "data" / "sumo" / "campus.net.xml")
+net = build_net(roads_xml, ROOT / "data" / "sumo" / "campus.net.xml", assumptions["traffic"]["road_speed_kmh"])
 
 b = campus["buildings"]
 print(f"campus.json  {out.stat().st_size / 1024:.0f} KB")

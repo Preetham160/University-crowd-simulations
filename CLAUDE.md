@@ -3,6 +3,8 @@
 Crowd + traffic simulation of REVA University (Kattigenahalli, Yelahanka, Bengaluru) for
 evacuation safety, event crowd safety, class-change / canteen / library load, bus & parking.
 
+first read [PROJECT_SPEC.md](PROJECT_SPEC.md) for the full context before proceeding further in this file
+
 ## Working rules (from the user — follow strictly)
 - Build ONE stage at a time. After each: run it, show it works, summarise in ≤5 lines, STOP,
   wait for "next". Update this file + commit after every stage.
@@ -43,17 +45,18 @@ campustwin/                 python package
   peds/evacuation.py        scenario 6: indoor hydraulic egress (doors, flow, queues) + JuPedSim outdoors
   peds/event.py             scenario 5: ingress -> venue packing (venue_spots) -> simultaneous egress
   metrics/density.py        DensityGrid (1 m cells, 3x3 window), peak map, hotspots
-  traffic/                  (Stage 7)
+  traffic/sim.py            scenario 7: SUMO via TraCI — buses (bus-bay busStops), cars/two-wheelers to lots
+                            (live occupancy), gate check stop, through traffic, SUMO pedestrians; NetGeo
 scripts/                    check_install, hello_*, build_campus, run_normal_day, run_evacuation, run_event,
-                            run_class_change, run_facilities, serve
+                            run_class_change, run_facilities, run_traffic, serve
 web/                        index.html, css/app.css
   js/main.js                core: load run, scenario picker, layers, info panel, player, picking
   js/scene.js               Three.js scene (sky, trees, facades, labels, cameras, focusPoint)
   js/agents.js              Crowd: normal-day trip replay (InstancedMesh)
   js/frames.js              DensityHeat (live density grid + ground heatmap), FrameCrowd (frame replay,
                             "parked" people, density colours)
-  js/modes/{normal,evacuation,event,classchange,facilities}.js   per-scenario UI (setup(ctx) -> mode
-                            object, may be async; facilities wraps normal and loads meta.source)
+  js/modes/{normal,evacuation,event,classchange,facilities,traffic}.js   per-scenario UI (setup(ctx) ->
+                            mode object, may be async; facilities/traffic wrap normal and load meta.source)
 output/                     run outputs (gitignored)
 tests/                      pytest
 ```
@@ -74,6 +77,7 @@ uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e . pyt
 .venv/bin/python scripts/run_normal_day.py --exam          # -> output/runs/normal_day_exam/
 .venv/bin/python scripts/run_class_change.py --period 3 [--offset "Main Block=5"]       (~30 s)
 .venv/bin/python scripts/run_facilities.py [--source normal_day_exam] [--counters "TFC=3"]
+.venv/bin/python scripts/run_traffic.py [--extra-shuttles 5] [--vph 300] [--gate-check 8] [--no-walkers]  (~4 min)
 .venv/bin/python scripts/serve.py               # viewer at http://localhost:8000/web/
                                                 # URL opts: ?scenario=<run id> &t=12:05|<sec> &view=top &play
 .venv/bin/python -m pytest -q
@@ -86,7 +90,7 @@ uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e . pyt
 - [x] 4. Evacuation scenario (JuPedSim) + metrics  ← user's priority
 - [x] 5. Event/fest crowd + density danger flags
 - [x] 6. Class-change, canteen, library scenarios (+ exam season, department offsets, corridor estimate)
-- [ ] 7. SUMO bus/parking/gate traffic + pedestrian coupling
+- [x] 7. SUMO bus/parking/gate traffic + pedestrian coupling
 - [ ] 8. What-if control panel + before/after comparison
 - [ ] 9. Optimizer (AI feature A)
 - [ ] 10. Natural-language control (AI feature B) + live streaming
@@ -96,7 +100,8 @@ uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e . pyt
 - Nominatim: OSM way 353766456 "REVA University, Bellahalli Main Road, Kogilu" — 13.1 ha polygon.
 - OSM has 14 campus buildings (7 named). Uses of unnamed ones, hostels, main gate (NW gate to
   Bellahalli Main Rd), assembly points, bus bay are ASSUMPTIONS in campus_overrides.yaml.
-- Total assumed capacity ~16k. SUMO net: 455 edges, 262 car/bus, 16 pedestrian-only.
+- Total assumed capacity ~16k. SUMO net: 454 edges, 434 car/bus (campus service roads opened to
+  vehicles via data/sumo/campus.typ.xml, generated from traffic.road_speed_kmh), 16 pedestrian-only.
 
 ## Replay format (Stage 3) — reuse for later scenarios
 `output/runs/<scenario>/replay.json`: meta (day window, periods, lunch, purposes), places
@@ -153,6 +158,28 @@ Stage 4 (JuPedSim) will need per-frame trajectories instead -> add a second, fra
   Canteen; library peak 459 (55%) but entry queue 246 (2 gates). Exam season: canteen 12:18,
   library ~200% of seats for hours, entry queue ~890.
 
+## Traffic (Stage 7)
+- Spec: scenario 7 "bus + parking congestion at arrival AND departure times", coupled with pedestrians;
+  metric "average gate queue time"; what-if "extra shuttle buses" (arrival/departure.extra_shuttles).
+- run_traffic.py: MORNING SUMO run (traffic.window) from the normal-day plan -> arrivals {agent: (t, lot)}
+  -> normal_day.run(arrivals=...) re-plans with the SAME random draws (only those arrivals move) ->
+  EVENING run (traffic.window_pm) on that day -> actual departures overwrite agents.gone ->
+  output/runs/normal_day_traffic*/ (= meta.source). Run replay = {meta, am, pm}.
+- Morning: buses (planner: 50 riders/bus, 4 slots, ~11 buses per slot) stop in a bay busStop (lay-by,
+  ASSUMPTION) and riders step off; cars/two-wheelers (per-agent mode & side, same both periods) go to
+  Parking 1 (59 spaces, inside, Main Gate check stop) until full, then REVA College Parking (outside).
+  Evening: riders walk gate -> bay as SUMO pedestrians; a bus leaves when loaded (>= its time) or
+  bus_max_wait_min after it (latecomers take the next bus); late riders pooled into extra shuttles;
+  vehicles leave their own lot (planner: drivers return to ag.origin).
+- Riders + outside-lot drivers are SUMO pedestrians (striping) at crossings. Gate queue time = time
+  each gate vehicle spends slow (< 1 m/s) before/at the gate edge (incl. the check).
+- 5000 pop (all ASSUMED): MORNING 2,545 vehicles, 3,043 walkers; worst jam = Bellahalli Main Rd at the
+  bus bay / Main Gate (gate-check queue spills onto the road, max 74 veh, avg gate queue time 5:45);
+  buses arrive 17 min late on average; 565 late for first class because of traffic; Parking 1 full
+  105 min. EVENING 3,036 vehicles; buses leave 6 min late avg, riders wait 10 min at the bay (most
+  arrive early for their timetabled bus); exit gate queue time 2:05; 49 riders whose bus never reached
+  the bay in the window are reported as not_delivered. Crossing waits ~4 min both periods.
+
 ## Notes / gotchas
 - SUMO flows: don't combine `end` + `number` with `period`.
 - JuPedSim exit stages must be convex polygons (use .convex_hull). Hold agents with
@@ -164,3 +191,9 @@ Stage 4 (JuPedSim) will need per-frame trajectories instead -> add a second, fra
 - Viewer screenshot check: headless Chrome with `--use-angle=swiftshader --enable-unsafe-swiftshader
   --virtual-time-budget=8000 --screenshot=...` works for WebGL.
 - Viewer labels are auto-decluttered by priority (scene.js `declutter`).
+- SUMO: netconvert's default type map closes highway=service to cars -> custom --type-files; --lefthand
+  (India). Lot destinations: try every access edge near the lot (a fixed one caused U-turn gridlock).
+  Sublane model (two-wheeler filtering) stalls vehicles mid-road here -> off (traffic.sublane_m: 0).
+  Gridlock guards: --ignore-junction-blocker 20, --pedestrian.striping.jamtime 60. Net xy has a
+  netOffset: subtract net.getLocationOffset() before the inverse projection (NetGeo.to_local). Lane 0 is
+  often the sidewalk (lane_for). TraCI person.add(depart=-3) = now. sumolib needs pyproj for geo.

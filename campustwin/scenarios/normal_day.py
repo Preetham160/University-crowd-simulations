@@ -21,7 +21,8 @@ def with_exam_season(a: dict) -> dict:
     return a
 
 
-def run(n_agents: int | None = None, seed: int = 7, a: dict | None = None, exam: bool = False) -> dict:
+def run(n_agents: int | None = None, seed: int = 7, a: dict | None = None, exam: bool = False,
+        arrivals: dict | None = None) -> dict:
     a = a or load_assumptions()
     exam = exam or a["exam_season"]["enabled"]
     if exam:
@@ -33,7 +34,7 @@ def run(n_agents: int | None = None, seed: int = 7, a: dict | None = None, exam:
     paths, index = all_paths(places, graph)
 
     planner = DayPlanner(a, places, lambda i, j: 0.0 if i == j else paths[index[(i, j)]]["len"], seed)
-    agents = planner.make_agents(n_agents or a["population"]["max"])
+    agents = planner.make_agents(n_agents or a["population"]["max"], arrivals)
 
     # Flatten trips: per agent a start offset into one flat [depart, path_id, dest, purpose, ...] list.
     trips, starts = [], []
@@ -62,6 +63,8 @@ def run(n_agents: int | None = None, seed: int = 7, a: dict | None = None, exam:
             "speed": [ag.speed for ag in agents],
             "gone": [ag.gone_at for ag in agents],
             "origin": [ag.origin for ag in agents],
+            "arrive": [ag.arrive_t for ag in agents],
+            "bus": [ag.bus for ag in agents],
             "start": starts,
         },
         "trips": trips,
