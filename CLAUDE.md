@@ -34,7 +34,8 @@ data/osm/                   cached Overpass downloads (committed; ODbL attributi
 data/campus.json            GENERATED campus model used by sims + viewer (committed)
 data/sumo/campus.net.xml    GENERATED SUMO network (gitignored)
 campustwin/                 python package
-  config.py  geo.py         assumptions loader; LocalFrame lat/lon <-> metres
+  config.py  geo.py         assumptions loader, OUTPUT/RUNS (CAMPUSTWIN_OUTPUT moves outputs); LocalFrame lat/lon <-> m
+  replay_io.py              read_replay / read_traj (traj.bin -> times + positions, NaN = off the map) for tests/validation
   nlp/                      Stage 10 natural-language control: schema.py (SCHEMA = single source of truth, check_raw,
                             Vocab name matching, validate -> ParsedRequest), keywords.py (offline parser), ai.py
                             (Anthropic API: key/.env, model, cache, daily cap), __init__.py (parse, explain)
@@ -110,6 +111,7 @@ uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e . pyt
                                                 # URL opts: ?scenario=<run id> &t=12:05|<sec> &view=top &play
                                                 #           &compare=<before run id> &whatif &optimize &ask=<text>
 .venv/bin/python -m pytest -q
+.venv/bin/python scripts/smoke_test.py          # tiny run of every scenario in a temp folder (~30 s)
 ```
 
 ### AI key (optional, Stage 10)
@@ -331,6 +333,14 @@ Stage 4 (JuPedSim) will need per-frame trajectories instead -> add a second, fra
   door wait +21% (8.1 vs 9.8 s). => Preview is for screening/ranking only; the UI labels it
   "preview – approximate", warns when a comparison mixes preview and full, and never overwrites full runs
   (separate id suffix -preview).
+
+## Stage 11 (in progress)
+- A: tests/test_core.py (places reachable on the walk graph, every assumptions section labelled ASSUMPTION except
+  technical ones + verified `campus`, density grid known values, more people never clear faster, traj reader).
+  scripts/smoke_test.py runs all 6 scenarios small with CAMPUSTWIN_OUTPUT=<temp dir> (30 s, real runs untouched).
+  Fresh-clone check (clone -> uv venv -> install -> build_campus -> smoke -> pytest): passed after fixing scripts that
+  read the plan from a fixed output path; the optimizer cache test skips when no baseline is on disk.
+  Removed scripts/profile_run.py (every run prints its phase table) and unused imports/variables (ruff F401/F841).
 
 ## Notes / gotchas
 - SUMO flows: don't combine `end` + `number` with `period`.
