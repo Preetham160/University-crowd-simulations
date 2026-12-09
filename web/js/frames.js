@@ -17,6 +17,80 @@ export function ramp(d, warn, danger, out) {
   return out;
 }
 
+/**
+ * Live crowd density on a grid (people per m², 3x3-cell window like Python's DensityGrid) and a
+ * heatmap texture laid on the ground. Usage per frame: clear(), add(x, y) for each person, compute().
+ * density: {x0, y0, cell, nx, ny, peak?}; thresholds: {warn, danger}.
+ */
+export class DensityHeat {
+  constructor(scene, density, thresholds) {
+    Object.assign(this, { density, thresholds });
+    const g = density;
+    this.counts = new Float32Array(g.nx * g.ny);
+    this.dens = new Float32Array(g.nx * g.ny);
+    this.pixels = new Uint8Array(g.nx * g.ny * 4);
+    this.tex = new THREE.DataTexture(this.pixels, g.nx, g.ny, THREE.RGBAFormat);
+    this.tex.magFilter = this.tex.minFilter = THREE.LinearFilter;
+    this.tex.needsUpdate = true;
+    const w = g.nx * g.cell, h = g.ny * g.cell;
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h).rotateX(-Math.PI / 2),
+      // an overlay: not darkened by night exposure or haze
+      new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, depthWrite: false, opacity: 0.9, toneMapped: false, fog: false }));
+    this.mesh.position.set(g.x0 + w / 2, 0.35, -(g.y0 + h / 2));
+    this.mesh.renderOrder = 2;
+    scene.add(this.mesh);
+    this.maxDensity = 0;
+    this.maxAt = null;
+    this._c = new THREE.Color();
+  }
+
+  clear() { this.counts.fill(0); }
+
+  add(x, y) {
+    const g = this.density, ix = Math.floor((x - g.x0) / g.cell), iy = Math.floor((y - g.y0) / g.cell);
+    if (ix >= 0 && iy >= 0 && ix < g.nx && iy < g.ny) this.counts[iy * g.nx + ix]++;
+  }
+
+  /** Density (p/m²) at a point, from the last compute(). */
+  at(x, y) {
+    const g = this.density, ix = Math.floor((x - g.x0) / g.cell), iy = Math.floor((y - g.y0) / g.cell);
+    return ix >= 0 && iy >= 0 && ix < g.nx && iy < g.ny ? this.dens[iy * g.nx + ix] : 0;
+  }
+
+  compute() {
+    const { nx, ny, cell, x0, y0 } = this.density, area = 9 * cell * cell, c = this.counts;
+    let maxD = 0, maxIdx = -1;
+    for (let iy = 0; iy < ny; iy++) for (let ix = 0; ix < nx; ix++) {
+      let s = 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        const yy = iy + dy; if (yy < 0 || yy >= ny) continue;
+        const row = yy * nx;
+        for (let dx = -1; dx <= 1; dx++) { const xx = ix + dx; if (xx >= 0 && xx < nx) s += c[row + xx]; }
+      }
+      const d = s / area, k = iy * nx + ix;
+      this.dens[k] = d;
+      if (d > maxD) { maxD = d; maxIdx = k; }
+    }
+    this.maxDensity = maxD;
+    this.maxAt = maxIdx >= 0 ? [x0 + ((maxIdx % nx) + 0.5) * cell, y0 + (Math.floor(maxIdx / nx) + 0.5) * cell] : null;
+    this.paint();
+  }
+
+  paint(mode = this.mode ?? "live") {
+    const px = this.pixels, { warn, danger } = this.thresholds, c = this._c;
+    px.fill(0);
+    const put = (k, d) => {
+      if (d < 0.25) return;
+      ramp(d, warn, danger, c);
+      px[k * 4] = c.r * 255; px[k * 4 + 1] = c.g * 255; px[k * 4 + 2] = c.b * 255;
+      px[k * 4 + 3] = Math.min(220, 60 + (d / danger) * 200);
+    };
+    if (mode === "peak") for (const [ix, iy, v] of this.density.peak) put(iy * this.density.nx + ix, v / 100);
+    else for (let k = 0; k < this.dens.length; k++) put(k, this.dens[k]);
+    this.tex.needsUpdate = true;
+  }
+}
+
 export class FrameCrowd {
   /**
    * opts: { N, traj (ArrayBuffer), segments: [{t0, dt, f0, n}], thresholds, density: {x0,y0,cell,nx,ny,peak},
@@ -39,20 +113,8 @@ export class FrameCrowd {
     scene.add(this.mesh);
 
     // live density grid + heatmap texture
-    const g = this.density;
-    this.counts = new Float32Array(g.nx * g.ny);
-    this.dens = new Float32Array(g.nx * g.ny);
-    this.pixels = new Uint8Array(g.nx * g.ny * 4);
-    this.tex = new THREE.DataTexture(this.pixels, g.nx, g.ny, THREE.RGBAFormat);
-    this.tex.magFilter = this.tex.minFilter = THREE.LinearFilter;
-    this.tex.needsUpdate = true;
-    const w = g.nx * g.cell, h = g.ny * g.cell;
-    this.heat = new THREE.Mesh(new THREE.PlaneGeometry(w, h).rotateX(-Math.PI / 2),
-      // an overlay: not darkened by night exposure or haze
-      new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, depthWrite: false, opacity: 0.9, toneMapped: false, fog: false }));
-    this.heat.position.set(g.x0 + w / 2, 0.35, -(g.y0 + h / 2));
-    this.heat.renderOrder = 2;
-    scene.add(this.heat);
+    this.grid = new DensityHeat(scene, this.density, this.thresholds);
+    this.heat = this.grid.mesh;
 
     this.xs = new Float32Array(N); this.ys = new Float32Array(N); this.state = new Uint8Array(N);
     this.stats = { moving: 0, parked: 0, maxDensity: 0, maxAt: null };
@@ -72,7 +134,7 @@ export class FrameCrowd {
   }
 
   update(T, scale = 1) {
-    const { traj, N, density: g, state, xs, ys } = this;
+    const { traj, N, state, xs, ys } = this;
     const a = this.mesh.instanceMatrix.array;
     const fr = this.frameAt(T);
     let f = -1, f2 = -1, frac = 0;
@@ -83,7 +145,7 @@ export class FrameCrowd {
       frac = fr.fi - base;
     }
     let moving = 0, parked = 0;
-    this.counts.fill(0);
+    this.grid.clear();
     const P = this.park;
 
     for (let i = 0; i < N; i++) {
@@ -100,61 +162,27 @@ export class FrameCrowd {
       const m = i * 16;
       if (!st) { a[m] = a[m + 5] = a[m + 10] = 0; continue; }
       xs[i] = x; ys[i] = y;
-      if (st === 1 || this.parkInDensity) {
-        const ix = Math.floor((x - g.x0) / g.cell), iy = Math.floor((y - g.y0) / g.cell);
-        if (ix >= 0 && iy >= 0 && ix < g.nx && iy < g.ny) this.counts[iy * g.nx + ix]++;
-      }
+      if (st === 1 || this.parkInDensity) this.grid.add(x, y);
       a[m] = a[m + 5] = a[m + 10] = scale; a[m + 15] = 1;
       a[m + 12] = x; a[m + 13] = 0.15; a[m + 14] = -y;
     }
     this.stats.moving = moving; this.stats.parked = parked;
 
     // Full-grid density pass (3x3-cell window, same as Python) every 3rd frame or when scrubbing.
-    if (this.tick++ % 3 === 0 || this.lastT === null || Math.abs(T - this.lastT) > 5) this.computeDensity();
+    if (this.tick++ % 3 === 0 || this.lastT === null || Math.abs(T - this.lastT) > 5) {
+      this.grid.compute();
+      this.stats.maxDensity = this.grid.maxDensity;
+      this.stats.maxAt = this.grid.maxAt;
+    }
     this.lastT = T;
 
     const { warn, danger } = this.thresholds;
     for (let i = 0; i < N; i++) {
       if (!state[i]) continue;
       if (state[i] === 2 && this.parkC) { this.mesh.setColorAt(i, this.parkC); continue; }
-      const ix = Math.floor((xs[i] - g.x0) / g.cell), iy = Math.floor((ys[i] - g.y0) / g.cell);
-      const d = ix >= 0 && iy >= 0 && ix < g.nx && iy < g.ny ? this.dens[iy * g.nx + ix] : 0;
-      this.mesh.setColorAt(i, ramp(d, warn, danger, this._c));
+      this.mesh.setColorAt(i, ramp(this.grid.at(xs[i], ys[i]), warn, danger, this._c));
     }
     this.mesh.instanceMatrix.needsUpdate = true;
     this.mesh.instanceColor.needsUpdate = true;
-  }
-
-  computeDensity() {
-    const { nx, ny, cell, x0, y0 } = this.density, area = 9 * cell * cell, c = this.counts;
-    let maxD = 0, maxIdx = -1;
-    for (let iy = 0; iy < ny; iy++) for (let ix = 0; ix < nx; ix++) {
-      let s = 0;
-      for (let dy = -1; dy <= 1; dy++) {
-        const yy = iy + dy; if (yy < 0 || yy >= ny) continue;
-        const row = yy * nx;
-        for (let dx = -1; dx <= 1; dx++) { const xx = ix + dx; if (xx >= 0 && xx < nx) s += c[row + xx]; }
-      }
-      const d = s / area, k = iy * nx + ix;
-      this.dens[k] = d;
-      if (d > maxD) { maxD = d; maxIdx = k; }
-    }
-    this.stats.maxDensity = maxD;
-    this.stats.maxAt = maxIdx >= 0 ? [x0 + ((maxIdx % nx) + 0.5) * cell, y0 + (Math.floor(maxIdx / nx) + 0.5) * cell] : null;
-    this.paintHeat();
-  }
-
-  paintHeat(mode = this.heatMode ?? "live") {
-    const px = this.pixels, { warn, danger } = this.thresholds, c = this._c;
-    px.fill(0);
-    const put = (k, d) => {
-      if (d < 0.25) return;
-      ramp(d, warn, danger, c);
-      px[k * 4] = c.r * 255; px[k * 4 + 1] = c.g * 255; px[k * 4 + 2] = c.b * 255;
-      px[k * 4 + 3] = Math.min(220, 60 + (d / danger) * 200);
-    };
-    if (mode === "peak") for (const [ix, iy, v] of this.density.peak) put(iy * this.density.nx + ix, v / 100);
-    else for (let k = 0; k < this.dens.length; k++) put(k, this.dens[k]);
-    this.tex.needsUpdate = true;
   }
 }

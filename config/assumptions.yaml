@@ -57,14 +57,6 @@ density_thresholds:
   warn: 4.0
   danger: 5.0
 
-capacities:
-  # ASSUMPTION: all null until you provide real numbers. Stage 2 will fill
-  # schematic placeholders per building in data/zones.json.
-  canteen_seats: null
-  canteen_servers: null          # serving counters
-  library_seats: null
-  auditorium_seats: null
-
 timetable:
   # ASSUMPTION: generic Indian university day until the real REVA timetable is supplied.
   periods:            # [start, end] of each teaching period
@@ -75,6 +67,15 @@ timetable:
     - ["13:50", "14:45"]   # lunch 13:05–13:50
     - ["14:50", "15:45"]
   lunch: ["13:05", "13:50"]
+  # ASSUMPTION (placeholder): one department per academic block; minutes its periods start later
+  # than the bell times above. All 0 = everyone on the same bell. Stage 8's what-if panel edits these.
+  # Replace with REVA's real department -> block mapping and timings.
+  department_offset_min:
+    "Main Block": 0
+    "Swami Vivekananda Block": 0
+    "East Block (unnamed in OSM)": 0
+    "Science Block": 0
+    "Central Block (unnamed in OSM)": 0
   class_prob: 0.8          # chance a student has a class in a given period
   home_block_prob: 0.6     # chance that class is in the student's "home" block (department)
   # what students do in a free period / at lunch (probabilities, each block sums to 1)
@@ -97,6 +98,7 @@ departure:
   bus_times: ["16:00", "16:20", "16:45", "17:15"]
   linger_prob: 0.2          # students who stay after class (library/lawn/food)
   linger_until: ["16:30", "18:30"]
+  linger_choice: {library: 0.34, lawn: 0.33, food: 0.33}
   faculty_leave: ["16:30", "17:45"]
 
 buildings:
@@ -168,3 +170,52 @@ event:
   gate_zone_radius_m: 12            # area just inside a gate where gate density is measured
   ingress_record_every_s: 4         # coarser frames while people trickle in
   egress_record_every_s: 1
+
+class_change:
+  # ASSUMPTIONS for scenario 6a (class change between two periods, JuPedSim).
+  # Default: the change into period 3 (11:10), right after the tea break — the biggest change.
+  period: 3                       # 1-based period people are walking TO
+  window_before_s: 900            # include trips departing from (period start - this) ...
+  window_after_s: 300             # ... until (period start + this)
+  # Indoors (no floor plans): walk to the stair + stairs down/up, same as evacuation but at normal pace.
+  # Uses evacuation.internal_walk_m, stair_time_per_storey_s, exit_width_m, exits_per_100m_perimeter
+  # and specific_flow_p_per_m_s for the building doors.
+  record_every_s: 1
+  max_duration_s: 2400
+
+facilities:
+  # ASSUMPTIONS for scenario 6b (canteen + library load over the normal day). Queue model, not JuPedSim.
+  canteen:
+    # ASSUMPTION — NOT real REVA data. Canteen capacity (seats) and serving counters per food place.
+    # Reva Canteen: footprint x usable share / 1.2 m² per diner; Food Court & TFC: guesses from
+    # campus_overrides.yaml. Counters ~2 per 100 seats. Replace with real numbers when known.
+    seats: {"Reva Canteen": 310, "REVA Food Court": 300, "TFC": 60}
+    counters: {"Reva Canteen": 6, "REVA Food Court": 6, "TFC": 1}
+    counters_per_100_seats: 2     # used only for food places not listed above
+    service_s: [20, 70]           # order + pay + collect at a counter, uniform (s)
+    eat_min: [10, 25]             # time a served person keeps a seat, uniform (min)
+    give_up_margin_s: 300         # people skip the queue if they would not get food >= 5 min before they must leave
+  library:
+    seats: {"REVA University Library": 828}   # ASSUMPTION: usable m² / 2.5 m² per reader
+    entry_gates: 2                # ID-scan / bag-check turnstiles
+    entry_s_per_person: 4
+  chart_bin_s: 60
+
+corridors:
+  # ASSUMPTION (no floor plans): corridors + stair lobbies as a share of gross floor area.
+  # Gives an ESTIMATED AVERAGE corridor density (people walking indoors / corridor area) during a
+  # class change. Shown for information only — danger flags come only from simulated density.
+  area_fraction_of_floor: 0.12
+
+exam_season:
+  # ASSUMPTION: exam weeks. enabled: true makes every normal-day run use these overrides;
+  # or run scripts/run_normal_day.py --exam (and run_facilities.py --source normal_day_exam).
+  enabled: false
+  timetable:
+    class_prob: 0.5               # fewer lectures, more self-study
+    free_period: {library: 0.55, food: 0.15, lawn: 0.05, stay: 0.25}
+    lunch_choice: {food: 0.65, lawn: 0.05, library: 0.30}
+  departure:
+    linger_prob: 0.5
+    linger_until: ["17:00", "19:15"]
+    linger_choice: {library: 0.75, food: 0.15, lawn: 0.10}

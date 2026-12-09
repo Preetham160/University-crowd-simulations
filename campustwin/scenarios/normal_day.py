@@ -3,6 +3,7 @@
 Produces a compact replay: shared walking paths + each agent's list of trips.
 The viewer interpolates positions, so the file stays small even for 5,000 agents.
 """
+import copy
 import json
 from pathlib import Path
 
@@ -12,8 +13,19 @@ from campustwin.config import ROOT, load_assumptions
 from campustwin.geo import LocalFrame
 
 
-def run(n_agents: int | None = None, seed: int = 7) -> dict:
-    a = load_assumptions()
+def with_exam_season(a: dict) -> dict:
+    """Assumptions with the `exam_season:` overrides merged in (timetable + departure)."""
+    a = copy.deepcopy(a)
+    for section in ("timetable", "departure"):
+        a[section].update(a["exam_season"].get(section, {}))
+    return a
+
+
+def run(n_agents: int | None = None, seed: int = 7, a: dict | None = None, exam: bool = False) -> dict:
+    a = a or load_assumptions()
+    exam = exam or a["exam_season"]["enabled"]
+    if exam:
+        a = with_exam_season(a)
     campus = json.loads((ROOT / "data" / "campus.json").read_text())
     frame = LocalFrame(a["campus"]["center_lat"], a["campus"]["center_lon"])
     graph = WalkGraph(ROOT / "data" / "osm" / "features.json", frame)
@@ -33,7 +45,8 @@ def run(n_agents: int | None = None, seed: int = 7) -> dict:
 
     return {
         "meta": {
-            "scenario": "normal_day", "seed": seed, "agents": len(agents),
+            "scenario": "normal_day", "seed": seed, "agents": len(agents), "exam_season": exam,
+            "department_offset_min": a["timetable"].get("department_offset_min", {}),
             "default_population": a["population"]["default"],
             "day": [6 * 3600 + 1800, 19 * 3600 + 1800],
             "periods": a["timetable"]["periods"], "lunch": a["timetable"]["lunch"],

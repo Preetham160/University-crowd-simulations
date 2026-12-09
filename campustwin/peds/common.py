@@ -71,3 +71,20 @@ def free_spot(sim, inner: Polygon, xy, clearance: float, max_r: float = 3.0):
                 return c
         r += 0.6
     return None
+
+
+def building_doors(b: dict, door_xy, inner: Polygon, ev: dict) -> list[tuple]:
+    """Exit positions on a building's facade: the path-facing door plus extra ones spread evenly."""
+    poly = Polygon(b["footprint"])
+    ring = poly.exterior
+    n = max(1, min(4, round(ring.length / 100 * ev["exits_per_100m_perimeter"])))
+    start = ring.project(Point(door_xy))
+    doors = []
+    for k in range(n):
+        p = ring.interpolate((start + k * ring.length / n) % ring.length)
+        c = poly.centroid
+        dx, dy = p.x - c.x, p.y - c.y
+        L = math.hypot(dx, dy) or 1
+        spawn = inside(inner, (p.x + dx / L * 1.2, p.y + dy / L * 1.2))   # step just outside
+        doors.append(((round(p.x, 1), round(p.y, 1)), spawn))
+    return doors

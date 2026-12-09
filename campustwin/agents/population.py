@@ -47,6 +47,13 @@ class DayPlanner:
         tt = a["timetable"]
         self.periods = [(hm(s), hm(e)) for s, e in tt["periods"]]
         self.lunch = (hm(tt["lunch"][0]), hm(tt["lunch"][1]))
+        offs = tt.get("department_offset_min") or {}
+        self.offset_s = [int(offs.get(p["name"], 0) * 60) for p in places]   # per place (0 if not listed)
+
+    def slot(self, k: int, room: int) -> tuple[int, int]:
+        """Start/end of period k in this room's block (department timing offset applied)."""
+        start, end = self.periods[k]
+        return start + self.offset_s[room], end + self.offset_s[room]
 
     # ---------- helpers ----------
     def pick(self, choices: list[int], weight=None) -> int:
@@ -131,11 +138,12 @@ class DayPlanner:
             here, free_at = self.go(ag, here, dest, t, ARRIVE)
             first = False
         for k, (start, end) in enumerate(self.periods):
-            if k == 4:                                        # lunch before period 5
+            if k == 4 and not first:                          # lunch before period 5 (once on campus)
                 here, free_at = self.activity(ag, here, free_at, self.choose(a["timetable"]["lunch_choice"]), self.lunch[1])
             has_class = r.random() < a["timetable"]["class_prob"]
             if has_class:
                 room = home_block if r.random() < a["timetable"]["home_block_prob"] else self.pick(self.academic, self.cap)
+                start, end = self.slot(k, room)
                 travel = self.path_len(here, room) / ag.speed if room != here else 0
                 depart = max(free_at, start - travel - r.randint(60, 420))  # aim to arrive 1–7 min early
                 here, _ = self.go(ag, here, room, depart, ARRIVE if first else CLASS)
@@ -149,7 +157,7 @@ class DayPlanner:
         # after classes: maybe linger, then go home
         if r.random() < a["departure"]["linger_prob"]:
             until = self.window(a["departure"]["linger_until"])
-            here, free_at = self.activity(ag, here, free_at, r.choice(["library", "lawn", "food"]), until)
+            here, free_at = self.activity(ag, here, free_at, self.choose(a["departure"]["linger_choice"]), until)
         self.go_home(ag, here, free_at)
 
     def plan_worker(self, ag: Agent):
@@ -158,8 +166,9 @@ class DayPlanner:
         base = self.pick(self.work, self.cap)
         here, free_at = self.go(ag, ag.origin, base, t, ARRIVE)
         if ag.role == "faculty":                              # teach ~3 periods, possibly elsewhere
-            for start, end in sorted(r.sample(self.periods, 3)):
+            for k in sorted(r.sample(range(len(self.periods)), 3)):
                 room = base if r.random() < 0.6 else self.pick(self.academic, self.cap)
+                start, end = self.slot(k, room)
                 depart = max(free_at, start - self.path_len(here, room) / ag.speed - 180)
                 here, _ = self.go(ag, here, room, depart, WORK)
                 free_at = end + 60

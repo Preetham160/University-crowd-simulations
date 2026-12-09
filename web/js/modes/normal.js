@@ -28,7 +28,8 @@ export function setup(ctx) {
   }
 
   return {
-    title: "Normal day · live",
+    crowd,
+    title: replay.meta.exam_season ? "Normal day · exam season" : "Normal day · live",
     range: replay.meta.day,
     startT: 8 * 3600,
     speeds: [10, 60, 300], defaultSpeed: 60,

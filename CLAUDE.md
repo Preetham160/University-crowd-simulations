@@ -35,19 +35,25 @@ campustwin/                 python package
                             walkgraph.py (OSM walking graph, places, all-pairs shortest paths)
   agents/population.py      synthetic agents + DayPlanner (timetable-driven trips)
   agents/state.py           states_at(replay, T): who is in which building / outdoors at time T
-  scenarios/normal_day.py   scenario 1 -> replay dict (paths + flat trips)
-  peds/common.py            gate_openings (wall gaps of gate width), walkable_area, free_spot, occupied
+  scenarios/normal_day.py   scenario 1 -> replay dict (paths + flat trips); exam season; dept offsets
+  scenarios/facilities.py   scenario 6b: canteen (counters, seats, give-up) + library (entry gates) queues
+  peds/common.py            gate_openings (wall gaps of gate width), walkable_area, free_spot, occupied,
+                            building_doors (exit doors on a facade)
+  peds/class_change.py      scenario 6a: door queues + JuPedSim between periods, late-to-class, corridor est.
   peds/evacuation.py        scenario 6: indoor hydraulic egress (doors, flow, queues) + JuPedSim outdoors
   peds/event.py             scenario 5: ingress -> venue packing (venue_spots) -> simultaneous egress
   metrics/density.py        DensityGrid (1 m cells, 3x3 window), peak map, hotspots
   traffic/                  (Stage 7)
-scripts/                    check_install, hello_*, build_campus, run_normal_day, run_evacuation, run_event, serve
+scripts/                    check_install, hello_*, build_campus, run_normal_day, run_evacuation, run_event,
+                            run_class_change, run_facilities, serve
 web/                        index.html, css/app.css
   js/main.js                core: load run, scenario picker, layers, info panel, player, picking
   js/scene.js               Three.js scene (sky, trees, facades, labels, cameras, focusPoint)
   js/agents.js              Crowd: normal-day trip replay (InstancedMesh)
-  js/frames.js              FrameCrowd: segment/frame replay + "parked" people + density colours + heatmap
-  js/modes/{normal,evacuation,event}.js        per-scenario UI (setup(ctx) -> mode object)
+  js/frames.js              DensityHeat (live density grid + ground heatmap), FrameCrowd (frame replay,
+                            "parked" people, density colours)
+  js/modes/{normal,evacuation,event,classchange,facilities}.js   per-scenario UI (setup(ctx) -> mode
+                            object, may be async; facilities wraps normal and loads meta.source)
 output/                     run outputs (gitignored)
 tests/                      pytest
 ```
@@ -65,6 +71,9 @@ uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e . pyt
 .venv/bin/python scripts/run_normal_day.py      # -> output/runs/normal_day/replay.json (5,000 agents)
 .venv/bin/python scripts/run_evacuation.py --trigger "Main Block" --time 11:30 --agents 1500
 .venv/bin/python scripts/run_event.py --venue Stadium --attendance 3000 --start 18:00   (~3 min)
+.venv/bin/python scripts/run_normal_day.py --exam          # -> output/runs/normal_day_exam/
+.venv/bin/python scripts/run_class_change.py --period 3 [--offset "Main Block=5"]       (~30 s)
+.venv/bin/python scripts/run_facilities.py [--source normal_day_exam] [--counters "TFC=3"]
 .venv/bin/python scripts/serve.py               # viewer at http://localhost:8000/web/
                                                 # URL opts: ?scenario=<run id> &t=12:05|<sec> &view=top &play
 .venv/bin/python -m pytest -q
@@ -76,7 +85,7 @@ uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e . pyt
 - [x] 3. Agents + timetable + normal-day replay in viewer (+ realistic sky/trees/facades)
 - [x] 4. Evacuation scenario (JuPedSim) + metrics  ← user's priority
 - [x] 5. Event/fest crowd + density danger flags
-- [ ] 6. Class-change, canteen, library scenarios
+- [x] 6. Class-change, canteen, library scenarios (+ exam season, department offsets, corridor estimate)
 - [ ] 7. SUMO bus/parking/gate traffic + pedestrian coupling
 - [ ] 8. What-if control panel + before/after comparison
 - [ ] 9. Optimizer (AI feature A)
@@ -115,6 +124,34 @@ Stage 4 (JuPedSim) will need per-frame trajectories instead -> add a second, fra
   the stage -> back_density at the rear of the crowd. Measured peak ≈ front_density + ~0.2.
 - 3000 @ Stadium 18:00: worst = venue front 4.22 (WARN); paths 3.67 near SV Block; Main Gate 3.1;
   all out 14:12. Sim ~3 min (JuPedSim CFSM dominates; dt 0.05).
+
+## Stage 6 requirements (from the user's original spec — keep satisfied)
+- Class-change rush: many agents switch buildings at once.
+- Canteen lunch rush with queueing; metric: average queue time. Canteen capacity (seats, counters)
+  is an editable ASSUMPTION in assumptions.yaml (`facilities.canteen`), not real REVA data.
+- Library occupancy over the day, with an exam-season toggle (`exam_season:` / `--exam`).
+- Metrics: occupancy per building, max corridor density (p/m²), average queue time.
+- Density heatmap like Stages 4–5 (class change and canteen & library views).
+- Class timing offsets per department (`timetable.department_offset_min`, one department per
+  academic block = ASSUMPTION placeholder) and canteen capacity live in assumptions.yaml:
+  Stage 8's what-if panel changes them.
+- Corridor density is an ESTIMATE (people walking indoors / `corridors.area_fraction_of_floor` of
+  floor area), shown as "estimated average corridor density", separate from the simulated outdoor
+  path density. It never drives danger flags: flags come only from simulated density.
+
+## Class change + facilities (Stage 6)
+- Both read the normal-day plan (output/runs/normal_day or normal_day_exam): same synthetic people.
+- Class change: trips departing in [bell, class start + 5 min] -> indoor stair time -> door queue
+  (1.3 p/m/s x 1.8 m per door) -> JuPedSim to the destination door -> stairs up. "Late because of
+  crowding" uses crowding delay = door wait + (outdoor time - walked distance / free speed).
+  Replay = event-style segments + buildings[{occupancy[], corridor[] per frame}], doors, hotspots.
+- 5000 pop, period 3 (11:10), same bell: 2,589 trips, 948 walking at peak, paths 1.78 p/m² (ok),
+  door waits <= 8 s, 209 late (89 because of crowding, mean delay 26 s), corridor est. <= 0.18 p/m².
+  Staggered what-if (SV +5, East +10 min): peak walking 496, but 456 late — tight transfers between
+  blocks — and East Block door queue 98 (2:20) as leavers meet arrivals at the same door.
+- Facilities (assumed 6/6/1 counters): average canteen queue time 10:03, 1,203 give up at Reva
+  Canteen; library peak 459 (55%) but entry queue 246 (2 gates). Exam season: canteen 12:18,
+  library ~200% of seats for hours, entry queue ~890.
 
 ## Notes / gotchas
 - SUMO flows: don't combine `end` + `number` with `period`.

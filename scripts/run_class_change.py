@@ -1,0 +1,65 @@
+"""Run a class change: .venv/bin/python scripts/run_class_change.py --period 3 --agents 5000
+
+Uses the normal-day plan (run scripts/run_normal_day.py first) and simulates every trip that starts
+in the window before the chosen period in JuPedSim. Defaults: `class_change:` in config/assumptions.yaml.
+Writes output/runs/<run>/replay.json + traj.bin and adds the run to output/runs/index.json.
+"""
+import argparse
+import json
+
+from campustwin.config import ROOT, load_assumptions
+from campustwin.peds.class_change import run_class_change
+from campustwin.scenarios.normal_day import run as run_normal_day
+
+a = load_assumptions()
+ap = argparse.ArgumentParser()
+ap.add_argument("--period", type=int, default=a["class_change"]["period"], help="1-based period people walk to")
+ap.add_argument("--agents", type=int, default=a["population"]["max"], help="first N agents of the normal day")
+ap.add_argument("--seed", type=int, default=4)
+ap.add_argument("--offset", action="append", default=[],
+                help='what-if department timing: "Main Block=5" minutes later (repeatable); re-plans the day')
+args = ap.parse_args()
+
+campus = json.loads((ROOT / "data/campus.json").read_text())
+if args.offset:   # stagger: re-plan the normal day with these department offsets (same seed)
+    for kv in args.offset:
+        name, v = kv.rsplit("=", 1)
+        a["timetable"]["department_offset_min"][name] = float(v)
+    replay = run_normal_day(a=a)
+else:
+    replay = json.loads((ROOT / "output/runs/normal_day/replay.json").read_text())
+start = a["timetable"]["periods"][args.period - 1][0]
+print(f"Class change into period {args.period} ({start}), {args.agents} agents")
+r = run_class_change(campus, replay, a, args.period, args.agents, args.seed)
+
+run_id = f"class-change-p{args.period}-{args.agents}" + ("-staggered" if args.offset else "")
+out = ROOT / "output/runs" / run_id
+out.mkdir(parents=True, exist_ok=True)
+(out / "traj.bin").write_bytes(r.pop("frames").tobytes())
+meta = {"scenario": "class_change", "run_id": run_id, "period": args.period, "class_start": start,
+        "population": args.agents, "agents": r["metrics"]["trips"], "thresholds": a["density_thresholds"],
+        "department_offset_min": a["timetable"]["department_offset_min"],
+        "places": [{"name": p["name"], "kind": p["kind"], "xy": p["xy"]} for p in replay["places"]],
+        "note": "Synthetic people from the normal-day plan. Timetable, stair times, door count/width are ASSUMPTIONS."}
+(out / "replay.json").write_text(json.dumps({"meta": meta, **r}, separators=(",", ":")))
+
+idx_file = ROOT / "output/runs/index.json"
+idx = json.loads(idx_file.read_text()) if idx_file.exists() else []
+idx = [x for x in idx if x["id"] != run_id] + [{"id": run_id, "scenario": "class_change",
+       "label": f"Class change · period {args.period} ({start}) · {args.agents}" + (" · staggered" if args.offset else "")}]
+idx_file.write_text(json.dumps(idx, indent=1))
+
+m = r["metrics"]
+mmss = lambda s: f"{int(s // 60)}:{int(s % 60):02d}"
+print(f"{m['trips']} trips by {m['people']} people in {m['window'][0]}–{m['window'][1]}; peak walking {m['peak_walking']}")
+print(f"to class {m['to_class']}: late {m['late']} (of which because of door queues/crowding {m['late_due_to_crowding']}); "
+      f"crowding delay mean {m['crowding_delay_mean_s']} s, p90 {m['crowding_delay_p90_s']} s")
+print(f"door wait mean {mmss(m['door_wait_mean_s'])}  p90 {mmss(m['door_wait_p90_s'])}  max {mmss(m['door_wait_max_s'])}")
+print(f"path peak {m['path_peak_density']} p/m² ({m['path_level']})  all arrived {m['all_arrived']}  missing {m['not_arrived']}")
+print(f"estimated average corridor density peak {m['corridor_peak_est']} p/m² ({m['corridor_peak_where']}; info only)")
+for b in r["buildings"][:6]:
+    print(f"  {b['name'][:30]:30s} out {b['out']:5d} in {b['in']:5d}  doors {b['doors']}  "
+          f"max queue {b['max_queue']:4d}  wait max {mmss(b['max_wait_s'])} mean {mmss(b['mean_wait_s'])}")
+for h in r["hotspots"][:4]:
+    print(f"  hotspot {h['peak']} p/m² ({h['level']}) near {h['near']}")
+print(f"wrote {out}  (sim {m['sim_wall_s']}s)")

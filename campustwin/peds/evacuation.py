@@ -22,7 +22,7 @@ from shapely.geometry import Point, Polygon
 
 from campustwin.agents.state import states_at
 from campustwin.metrics.density import DensityGrid
-from campustwin.peds.common import free_spot as _free_spot, inside as _inside, occupied as _occupied, walkable_area
+from campustwin.peds.common import building_doors, free_spot as _free_spot, inside as _inside, occupied as _occupied, walkable_area
 
 SENTINEL = -32768   # "not on the outdoor map" marker in the Int16 trajectory
 
@@ -38,23 +38,6 @@ class Door:
     max_queue: int = 0
     max_wait: float = 0.0
     passed: int = 0
-
-
-def building_doors(b: dict, door_xy, inner: Polygon, ev: dict) -> list[tuple]:
-    """Exit positions on a building's facade: the path-facing door plus extra ones spread evenly."""
-    poly = Polygon(b["footprint"])
-    ring = poly.exterior
-    n = max(1, min(4, round(ring.length / 100 * ev["exits_per_100m_perimeter"])))
-    start = ring.project(Point(door_xy))
-    doors = []
-    for k in range(n):
-        p = ring.interpolate((start + k * ring.length / n) % ring.length)
-        c = poly.centroid
-        dx, dy = p.x - c.x, p.y - c.y
-        L = math.hypot(dx, dy) or 1
-        spawn = _inside(inner, (p.x + dx / L * 1.2, p.y + dy / L * 1.2))   # step just outside
-        doors.append(((round(p.x, 1), round(p.y, 1)), spawn))
-    return doors
 
 
 def run_evacuation(campus: dict, replay: dict, a: dict, alarm_time: int, trigger_id: str,
