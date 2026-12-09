@@ -1,0 +1,71 @@
+# =====================================================================
+# CampusTwin — ASSUMPTIONS FILE
+# Every value here is an ASSUMPTION (not real REVA data) unless marked
+# `source: user`. Edit freely; the simulation reads this file at start.
+# The UI shows: "Numbers are assumed until calibrated."
+# =====================================================================
+
+campus:
+  name: "REVA University, Rukmini Knowledge Park, Kattigenahalli, Yelahanka, Bengaluru"
+  # ASSUMPTION: approximate centre; to be VERIFIED via Nominatim in Stage 2.
+  center_lat: null
+  center_lon: null
+  # true until building footprints are confirmed from OSM / by the user.
+  schematic: true
+
+population:
+  # ASSUMPTION: default number of simultaneous agents on campus (slider range 200–5000).
+  default: 1500
+  min: 200
+  max: 5000
+  # ASSUMPTION: share of each role.
+  share:
+    student: 0.88
+    faculty: 0.08
+    staff: 0.04
+  # ASSUMPTION: how agents arrive ("home zone"). Must sum to 1.
+  home_zone_share:
+    hostel: 0.25
+    bus: 0.45
+    gate_walk_in: 0.15
+    parking: 0.15
+
+walking_speed:
+  # ASSUMPTION: normal distribution of free walking speed (m/s).
+  # Source: Weidmann (1993) mean 1.34 m/s, sd ~0.26 m/s — widely used default.
+  mean: 1.34
+  sd: 0.26
+  min: 0.6
+  max: 2.0
+  # ASSUMPTION: evacuation urgency multiplier on free speed.
+  evacuation_factor: 1.2
+
+rain:
+  # ASSUMPTION: people walk faster outdoors in rain and prefer indoor spaces.
+  speed_factor_outdoor: 1.1
+  indoor_preference: 0.3   # extra probability of choosing an indoor destination
+
+density_thresholds:
+  # Persons per square metre. Source (to be confirmed by user):
+  #  - Fruin (1971) Level of Service: LoS E/F begins ~2.2 p/m² on walkways
+  #  - G. K. Still, "Introduction to Crowd Science" (2014): >4 p/m² high risk
+  #    in moving crowds, ~5 p/m² critical / crowd-crush risk.
+  warn: 4.0
+  danger: 5.0
+
+capacities:
+  # ASSUMPTION: all null until you provide real numbers. Stage 2 will fill
+  # schematic placeholders per building in data/zones.json.
+  canteen_seats: null
+  canteen_servers: null          # serving counters
+  library_seats: null
+  auditorium_seats: null
+
+timetable:
+  # ASSUMPTION: generic Indian university day until real timetable supplied.
+  day_start: "09:00"
+  day_end: "16:30"
+  period_minutes: 60
+  break_minutes: 10
+  lunch_start: "13:00"
+  lunch_minutes: 45

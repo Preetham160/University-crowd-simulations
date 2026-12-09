@@ -1,0 +1,21 @@
+[project]
+name = "campustwin"
+version = "0.1.0"
+description = "AI-assisted crowd + traffic digital twin of REVA University (synthetic agents)"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+  "eclipse-sumo>=1.20",  # SUMO binaries (sumo, netconvert) as a pip wheel
+  "traci>=1.20",         # Python control of a running SUMO
+  "sumolib>=1.20",       # read/write SUMO networks
+  "jupedsim>=1.2",       # dense pedestrian crowd simulation
+  "shapely>=2.0",        # geometry (walkable areas, zones)
+  "pyyaml>=6.0",         # config/assumptions.yaml
+  "numpy>=1.26",
+]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["campustwin*"]

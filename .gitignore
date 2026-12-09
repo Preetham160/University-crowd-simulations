@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.egg-info/
+output/*
+!output/.gitkeep
+*.sqlite
+.DS_Store
