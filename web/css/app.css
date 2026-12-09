@@ -396,3 +396,23 @@ table.opt td:nth-child(2) { max-width: 460px; }
 .askq { margin-top: 12px; } .askq .chips { margin-top: 8px; }
 .explain { margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: rgba(255,255,255,.04); line-height: 1.55; }
 .explain p { margin: 0; } .explain .by { margin-top: 6px; font-size: 11px; color: var(--faint); }
+/* ---------- Stage 10 B: live view ---------- */
+.livebox { position: fixed; z-index: 30; right: 20px; top: 92px; width: 330px; padding: 16px 18px; border-radius: 18px; }
+.lv-top { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.lv-top b { flex: 1; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lv-clock { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; }
+.live-badge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 999px; font-size: 11px;
+  font-weight: 700; letter-spacing: .08em; color: #fff; background: #e5484d; box-shadow: 0 0 18px rgba(229,72,77,.55); }
+.live-badge i { width: 7px; height: 7px; border-radius: 50%; background: #fff; animation: livepulse 1.2s infinite; }
+@keyframes livepulse { 50% { opacity: .25; } }
+.livebox.paused .live-badge { background: #8b94ab; box-shadow: none; } .livebox.paused .live-badge i { animation: none; }
+.livebox.nolive .live-badge, .livebox.ended .live-badge { background: #4a5163; box-shadow: none; }
+.livebox.nolive .live-badge i, .livebox.ended .live-badge i { animation: none; }
+.lv-prog { display: flex; align-items: center; gap: 10px; } .lv-prog b { font-size: 12px; min-width: 34px; text-align: right; }
+.lv-phase { margin: 6px 0 10px; font-size: 12px; color: var(--muted); }
+.lv-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.lv-stats div { padding: 8px 10px; border-radius: 12px; background: rgba(255,255,255,.04); }
+.lv-stats span { display: block; font-size: 10.5px; color: var(--muted); } .lv-stats b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.lv-btns { display: flex; gap: 8px; margin-top: 12px; }
+.lv-note { margin-top: 10px; font-size: 11px; color: var(--faint); line-height: 1.45; }
+.live-mode .player { display: none; }

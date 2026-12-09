@@ -9,6 +9,8 @@ The scripts print '@@progress <pct> <phase>' lines (campustwin/timing.progress) 
 """
 import hashlib
 import json
+import os
+import signal
 import subprocess
 import sys
 import threading
@@ -67,11 +69,13 @@ class Job:
         self.state, self.pct, self.phase = "queued", 0, "waiting in the queue"
         self.log, self.run_id, self.error, self.proc = [], None, None, None
         self.t_start = self.t_end = None
+        self.stream, self.paused = False, False       # Stage 10 B: watched live (one at a time) / frozen
+        self.live, self.live_n = None, 0              # latest '@@live' frame (JSON text) and a frame counter
 
     def view(self) -> dict:
         return {"id": self.id, "label": self.label, "scenario": self.req["scenario"], "mode": self.req["mode"],
                 "state": self.state, "pct": self.pct, "phase": self.phase, "log": self.log[-6:],
-                "run_id": self.run_id, "error": self.error, "eta": whatif.SCENARIOS[self.req["scenario"]][3],
+                "run_id": self.run_id, "error": self.error, "stream": self.stream, "paused": self.paused, "eta": whatif.SCENARIOS[self.req["scenario"]][3],
                 "seconds": round((self.t_end or time.time()) - self.t_start, 1) if self.t_start else 0}
 
 
@@ -81,11 +85,14 @@ class Queue:
     def __init__(self, parallel: int = 1):
         self.parallel, self.jobs, self.lock = max(1, parallel), [], threading.Lock()
 
-    def submit(self, req: dict, label: str = "") -> Job:
+    def submit(self, req: dict, label: str = "", stream: bool = False) -> Job:
+        """stream=True: the run prints live frames (crowd scenarios only; ignored for cached runs)."""
         job = Job(req, label)
         rid = cached(req)
         if rid:                                   # identical run already on disk: instant
             job.state, job.pct, job.phase, job.run_id = "cached", 100, "from cache", rid
+        else:
+            job.stream = stream and req["scenario"] in whatif.PREVIEW
         with self.lock:
             self.jobs.append(job)
         self._pump()
@@ -100,9 +107,23 @@ class Queue:
             return False
         if job.proc:
             job.proc.terminate()
-        job.state, job.phase = "cancelled", "cancelled"
+            if job.paused:                           # a frozen process only handles SIGTERM once continued
+                os.kill(job.proc.pid, signal.SIGCONT)
+        job.state, job.phase, job.paused = "cancelled", "cancelled", False
         self._pump()
         return True
+
+    def pause(self, jid: str, on: bool) -> bool:
+        """Freeze / continue a running simulation process (SIGSTOP / SIGCONT): the live view's pause button."""
+        job = self.get(jid)
+        if not job or job.state != "running" or not job.proc or job.paused == on:
+            return False
+        os.kill(job.proc.pid, signal.SIGSTOP if on else signal.SIGCONT)
+        job.paused = on
+        return True
+
+    def streaming(self) -> Job | None:
+        return next((j for j in self.jobs if j.stream and j.state in ("queued", "running")), None)
 
     def busy(self) -> bool:
         return any(j.state in ("queued", "running") for j in self.jobs)
@@ -132,10 +153,14 @@ class Queue:
         cmd = whatif.command(r["scenario"], r["args"], r["whatif"])
         cmd += ["--mode", r["mode"]] + (["--seed", str(r["seed"])] if r["seed"] is not None else []) \
             + ([] if r["frames"] else ["--no-frames"])
-        job.proc = subprocess.Popen([sys.executable, "-u", "-W", "ignore", *cmd], cwd=ROOT, text=True,
+        env = {**os.environ, "CAMPUSTWIN_LIVE": "1"} if job.stream else None
+        job.proc = subprocess.Popen([sys.executable, "-u", "-W", "ignore", *cmd], cwd=ROOT, text=True, env=env,
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         for line in job.proc.stdout:
             line = line.rstrip()
+            if line.startswith("@@live "):
+                job.live, job.live_n = line[7:], job.live_n + 1
+                continue
             if line.startswith("@@progress"):
                 _, p, *phase = line.split(" ")
                 job.pct, job.phase = int(p), " ".join(phase)

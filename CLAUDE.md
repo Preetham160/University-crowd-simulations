@@ -42,7 +42,9 @@ campustwin/                 python package
                             optimize() (screen -> verify -> noise verdict), save() -> output/optimizer/<id>/
   runner.py                 run manager: cache (sha1 of request -> output/runs/cache.json), Queue (parallel
                             subprocesses, @@progress parsing, cancel). Used by serve.py and the optimizer
-  timing.py                 PH.lap() wall-clock phase timer + progress() '@@progress <pct> <phase>' lines
+  timing.py                 PH.lap() wall-clock phase timer + progress() '@@progress <pct> <phase>' lines + live()
+                            '@@live {t, xy, m}' frames (only when CAMPUSTWIN_LIVE=1, max 4/s)
+  websocket.py              minimal RFC 6455 helpers (handshake key, send, recv) for /ws/live
   whatif.py                 Stage 8: what-if dict -> changed assumptions/campus (apply, load_campus), run ids,
                             register() into index.json (+KPIs), panel spec + script commands (SCENARIOS)
   campus/                   osm_fetch.py, build.py (-> campus.json), sumo_net.py (netconvert),
@@ -64,13 +66,15 @@ scripts/                    check_install, hello_*, build_campus, run_normal_day
                             run_class_change, run_facilities, run_traffic, reindex (KPIs + cache keys for old
                             runs), profile_run (cProfile by phase), run_presets (demo presets, cached),
                             run_optimizer, serve (static + /api/whatif/spec + /api/runs [+ /<job>, /<job>/cancel]
-                            + /api/optimize [+ /cancel] + /api/ask + /api/explain)
+                            + /api/optimize [+ /cancel] + /api/ask + /api/explain + WS /ws/live?job=)
 web/                        index.html, css/app.css
   js/main.js                core: load run, scenario picker, layers, info panel, player, picking
   js/scene.js               Three.js scene (sky, trees, facades, labels, cameras, focusPoint)
   js/agents.js              Crowd: normal-day trip replay (InstancedMesh)
   js/whatif.js              What-if sheet (form from /api/whatif/spec, runs + polls) and Compare sheet
                             (KPI table with change, verdict cards, overlaid curves); ?compare=<id> ?whatif
+  js/live.js                Stage 10 B live view (?live=<job>): WebSocket frames -> people in the 3D scene, LIVE badge,
+                            progress, pause/cancel; opens the normal replay at the end or if streaming fails
   js/frames.js              DensityHeat (live density grid + ground heatmap), FrameCrowd (frame replay,
                             "parked" people, density colours)
   js/modes/{normal,evacuation,event,classchange,facilities,traffic}.js   per-scenario UI (setup(ctx) ->
@@ -125,7 +129,7 @@ console.anthropic.com; NOT `ANTHROPIC_API_KEY`), or export it in the shell befor
 - [x] 7. SUMO bus/parking/gate traffic + pedestrian coupling
 - [x] 8. What-if control panel + before/after comparison
 - [x] 9. Optimizer (AI feature A)
-- [ ] 10. Natural-language control (AI feature B) + live streaming
+- [x] 10. Natural-language control (AI feature B) + live streaming
 - [ ] 11. Tests, README, validation vs benchmarks, calibration data list
 
 ## Campus facts (Stage 2)
@@ -293,6 +297,23 @@ Stage 4 (JuPedSim) will need per-frame trajectories instead -> add a second, fra
   leaves campus at lunch in this model (little effect expected; the event "Gate blocked" preset shows one).
 - Checked: "evacuate Main Block at 11:30 with 3000 people and add an exit to Main Block" -> run + compare ->
   "Time until everyone is safe went from 13:42 to 13:32, 1% better ... most crowded spot outside got worse".
+
+## Live streaming (Stage 10 part B)
+- POST /api/runs {..., live: true} streams the run if it is a crowd run (evacuation, event, class change), not
+  cached, and no other run is streaming (runner.Queue.streaming()); the runner sets CAMPUSTWIN_LIVE=1 for that
+  subprocess only, so batch / optimizer runs never pay for it.
+- Sims call timing.live(clock, lambda: positions, numbers) next to report_pct; runner keeps the newest frame
+  (job.live, job.live_n). serve.py /ws/live?job=: hello (density thresholds) -> frame / status messages -> end
+  {state, run_id, base}; client sends pause | resume | cancel. Pause = SIGSTOP / SIGCONT of the sim process.
+  One viewer at a time (STREAM lock; others get "busy" and fall back). HTTP/1.1 101 (browsers need it).
+- Viewer: "Watch live" button in the What-if / Ask progress -> ?live=<job>[&base=|&basejob=] -> walking people
+  drawn as capsules scaled like the replay, coloured by local 3x3 m density; numbers panel; player bar hidden.
+  End -> full replay (+ compare); socket error / busy / not streamed -> "NOT LIVE", polls the job, then opens
+  the replay. Static replay path unchanged (live mode only when ?live= is present).
+- Checked: evacuation 4000 streamed 62 frames in 20 s, pause held progress for 3 s, resume continued, end
+  carried the run id; screenshots of an event streaming (3,000 people, live density) via Chrome DevTools.
+- Screenshot tip: Chrome --screenshot waits for the page to go idle, which never happens with an open WebSocket
+  -> start Chrome with --remote-debugging-port and call Page.captureScreenshot. macOS has no `timeout` command.
 
 ## Run speed (Stage 8 part A)
 - Profiled by phase (cProfile can't see inside JuPedSim/SUMO C++ -> PH.lap timers; every run prints the table).

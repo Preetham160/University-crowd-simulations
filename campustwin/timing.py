@@ -3,6 +3,8 @@
 cProfile cannot see inside JuPedSim / SUMO C++ calls, so the run code marks its phases with laps.
 Overhead is ~1 µs per lap. Scripts print PH.table() at the end; runs store PH.totals() in meta.
 """
+import json
+import os
 import time
 
 
@@ -41,3 +43,22 @@ def progress(pct: float, phase: str):
     if p != _last["p"] or phase != _last["phase"]:
         _last.update(p=p, phase=phase)
         print(f"@@progress {p} {phase}", flush=True)
+
+
+# ---------------------------------------------------------------- Stage 10 part B: live streaming
+_live = {"on": os.environ.get("CAMPUSTWIN_LIVE") == "1", "last": 0.0}
+LIVE_EVERY_S = 0.25          # at most 4 live frames per wall-clock second
+
+
+def live(t: float, get_xy, metrics: dict):
+    """While a run is being watched (env CAMPUSTWIN_LIVE=1, set by the run server for ONE run at a time), print
+    '@@live {json}' with the walking people's positions (x*10, y*10 as one flat int list) and a few numbers.
+    get_xy is a function, so positions are only read when a frame is actually sent. Off otherwise: no cost."""
+    if not _live["on"]:
+        return
+    now = time.time()
+    if now - _live["last"] < LIVE_EVERY_S:
+        return
+    _live["last"] = now
+    xy = [int(round(v * 10)) for p in get_xy() for v in p]
+    print("@@live " + json.dumps({"t": round(t, 1), "xy": xy, "m": metrics}, separators=(",", ":")), flush=True)

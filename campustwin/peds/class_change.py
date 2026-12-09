@@ -26,7 +26,7 @@ from shapely.geometry import Point, Polygon
 from campustwin.agents.population import CLASS, PURPOSES, WORK, hm
 from campustwin.agents.state import states_at
 from campustwin.metrics.density import DensityGrid
-from campustwin.timing import PH, progress as report_pct
+from campustwin.timing import PH, live, progress as report_pct
 from campustwin.peds.common import building_doors, free_spot, gate_openings, inside, occupied, walkable_area, door_width
 
 SENTINEL = -32768
@@ -213,6 +213,8 @@ def run_class_change(campus: dict, replay: dict, a: dict, period: int, n_agents:
             series["path_max_density"].append(round(grid.update_peak(d, Tn), 2))
             PH.lap("density grid")
             report_pct(100 * n_arrived / max(1, n), "people walking between buildings")
+            live(Tn, lambda: pos, {"arrived": n_arrived, "total": n, "walking": len(pos),
+                                   "max_density": series["path_max_density"][-1]})
             if step % (rec * 120) == 0:
                 progress(f"  {hhmm(Tn)}  walking {len(pos):4d}  queued at doors {queued:4d}  "
                          f"arrived {sum(1 for x in arrive_t if x):5d}/{n}  ({time.time() - wall0:.0f}s wall)")

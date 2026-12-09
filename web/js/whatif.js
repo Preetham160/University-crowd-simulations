@@ -314,7 +314,7 @@ export function setupWhatIf({ runs, runId, replay, params }) {
       const baseId = me.whatif ? me.base : me.id;
       baseJob = null;
       if (mode === "preview") baseJob = (await post({ scenario, args, whatif: {}, mode, label: "baseline (preview)" })).j;
-      const { ok, j } = await post({ scenario, args, whatif: wi, mode, base: baseId });
+      const { ok, j } = await post({ scenario, args, whatif: wi, mode, base: baseId, live: ["evacuation", "event", "class_change"].includes(scenario) });
       if (!ok) { $("#wi-job").innerHTML = `<div class="err">${esc(j.error)}</div>`; return; }
       poll(j.id);
     };
@@ -328,6 +328,7 @@ export function setupWhatIf({ runs, runId, replay, params }) {
       if (["queued", "running"].includes(j.state)) {
         $("#wi-job").innerHTML = `<div class="prog"><span class="spin"></span>
             <div class="pbar"><div style="width:${j.pct}%"></div></div><b>${j.pct}%</b>
+            ${j.stream ? `<a class="btn small" href="?live=${j.id}${baseJob ? `&basejob=${baseJob.id}` : ""}">Watch live</a>` : ""}
             <button class="btn ghost small" id="wi-cancel">Cancel</button></div>
           <div class="phase">${esc(j.phase)} · ${Math.round(j.seconds)} s${j.mode === "preview" ? " · preview – approximate" : ""}</div>
           <div class="log mono">${log}</div>`;
@@ -527,13 +528,14 @@ export function setupWhatIf({ runs, runId, replay, params }) {
     const R = P.request;
     let baseId = P.base_ready, baseJob = null;
     if (!baseId && Object.keys(R.whatif).length) baseJob = (await postRun({ ...R, whatif: {}, label: `${SCN[R.scenario]} (starting point)` })).j;
-    const { ok, j } = await postRun({ ...R, label: lastText.slice(0, 80) });
+    const { ok, j } = await postRun({ ...R, label: lastText.slice(0, 80), base: baseId, live: ["evacuation", "event", "class_change"].includes(R.scenario) });
     if (!ok) return ($("#ask-job").innerHTML = `<div class="err">${esc(j.error)}</div>`);
     const tick = async () => {
       const s = await fetch(`/api/runs/${j.id}`).then((r) => r.json());
       if (["queued", "running"].includes(s.state)) {
         $("#ask-job").innerHTML = `<div class="prog"><span class="spin"></span><div class="pbar"><div style="width:${s.pct}%"></div></div>
-          <b>${s.pct}%</b><button class="btn ghost small" id="ask-cancel">Cancel</button></div>
+          <b>${s.pct}%</b>${s.stream ? `<a class="btn small" href="?live=${j.id}${baseId ? `&base=${baseId}` : baseJob ? `&basejob=${baseJob.id}` : ""}">Watch live</a>` : ""}
+          <button class="btn ghost small" id="ask-cancel">Cancel</button></div>
           <div class="phase">${esc(s.phase || "waiting for its turn")} · ${Math.round(s.seconds)} s</div>`;
         $("#ask-cancel").onclick = () => fetch(`/api/runs/${j.id}/cancel`, { method: "POST" });
         return setTimeout(tick, 1000);

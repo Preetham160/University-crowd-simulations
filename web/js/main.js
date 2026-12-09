@@ -2,6 +2,7 @@
 // (layers, info panel, player, picking). Scenario-specific parts live in js/modes/*.js.
 import { createCampusScene, TYPE_COLORS } from "./scene.js";
 import { setupWhatIf } from "./whatif.js";
+import { setupLive } from "./live.js";
 
 const $ = (s) => document.querySelector(s);
 const fmt = (n) => Number(n).toLocaleString("en-IN");
@@ -42,7 +43,8 @@ const params = new URLSearchParams(location.search);
 const runId = params.get("scenario") ?? "normal_day";
 const campus = await (await fetch("../data/campus.json")).json();
 const runs = await fetch("../output/runs/index.json").then((r) => (r.ok ? r.json() : [])).catch(() => []);
-const replay = await fetch(`../output/runs/${runId}/replay.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+const live = params.get("live");                 // ?live=<job>: watch a running simulation (no replay yet)
+const replay = live ? null : await fetch(`../output/runs/${runId}/replay.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
 const traj = ["evacuation", "event", "class_change"].includes(replay?.meta.scenario)
   ? await fetch(`../output/runs/${runId}/traj.bin`).then((r) => r.arrayBuffer()) : null;
 
@@ -231,6 +233,7 @@ $("#btn-rotate").onclick = (e) => view.setAutoRotate(e.currentTarget.classList.t
 
 // ---------- what-if panel + before/after comparison (Stage 8) ----------
 setupWhatIf({ runs, runId, replay, params });
+if (live) setupLive({ view, params });
 
 // ---------- start (URL: ?scenario=<run id> &t=12:05 or seconds &view=top &play) ----------
 showSummary();

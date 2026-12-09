@@ -19,7 +19,7 @@ from shapely.geometry import Point, Polygon
 
 from campustwin.agents.population import hm
 from campustwin.metrics.density import DensityGrid
-from campustwin.timing import PH, progress as report_pct
+from campustwin.timing import PH, live, progress as report_pct
 from campustwin.peds.common import free_spot, gate_openings, inside, walkable_area
 
 SENTINEL = -32768
@@ -134,6 +134,8 @@ def run_event(campus: dict, a: dict, venue_name: str, attendance: int, start: st
         for k, v in enumerate(gd):
             gate_peak[k] = max(gate_peak[k], v)
         d[vmask] = 0                      # venue crowding is reported separately
+        live(T, lambda: pos, {"walking": len(pos), "in_venue": in_venue, "total": n,
+                              "max_density": round(max([float(d.max()), *gd]), 2)})
         series["t"].append(round(T, 1))
         series["in_venue"].append(in_venue)
         series["moving"].append(len(pos))

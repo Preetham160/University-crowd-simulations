@@ -12,18 +12,23 @@ Serves the repo root (localhost only) so the viewer can load data/ and output/ f
   POST /api/optimize/cancel    stop it (running simulations are terminated)
   POST /api/ask                {text} -> parsed request (Stage 10; nothing runs until the user confirms)
   POST /api/explain            {run_id, base_id} -> {text, by: ai|template}
+  WS   /ws/live?job=<job>      live frames + progress of a running crowd run (one viewer at a time); the client
+                               may send "pause", "resume" or "cancel"
 """
 import json
 import sys
 import http.server
 import threading
+import time
+from urllib.parse import parse_qs, urlparse
 
-from campustwin import nlp, optimize as opt, runner, whatif
+from campustwin import nlp, optimize as opt, runner, websocket as ws, whatif
 from campustwin.config import ROOT, load_assumptions
 
 A = load_assumptions()
 QUEUE = runner.Queue(A["runs"]["ui_parallel"])     # viewer runs: one at a time by default (queued)
 BASE = {}                                          # job id -> run id it was started from (for compare)
+STREAM = threading.Lock()                          # one live viewer at a time
 
 
 OPT = {"state": "idle", "phase": "", "done": 0, "total": 0, "pct": 0, "result_id": None, "error": None, "cancel": False}
@@ -97,10 +102,64 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self.send_json([view(j) for j in QUEUE.jobs])
         if p == "/api/optimize":
             return self.send_json({k: v for k, v in OPT.items() if k != "cancel"})
+        if p == "/ws/live":
+            return self.live_socket()
         if p.startswith("/api/runs/"):
             job = QUEUE.get(p.split("/")[3])
             return self.send_json(view(job)) if job else self.send_json({"error": "no such job"}, 404)
         return super().do_GET()
+
+    def live_socket(self):
+        """WebSocket: send the newest live frame of one job (and its progress) until the job ends."""
+        key = self.headers.get("Sec-WebSocket-Key")
+        if not key or self.headers.get("Upgrade", "").lower() != "websocket":
+            return self.send_json({"error": "WebSocket only"}, 400)
+        jid = parse_qs(urlparse(self.path).query).get("job", [""])[0]
+        self.protocol_version = "HTTP/1.1"             # browsers require an HTTP/1.1 upgrade response
+        self.send_response(101)
+        self.send_header("Upgrade", "websocket")
+        self.send_header("Connection", "Upgrade")
+        self.send_header("Sec-WebSocket-Accept", ws.accept_key(key))
+        self.end_headers()
+        self.close_connection = True
+        sock = self.connection
+        if not STREAM.acquire(blocking=False):
+            ws.send(sock, json.dumps({"type": "busy"}))
+            return ws.send(sock, "", 8)
+        try:
+            ws.send(sock, json.dumps({"type": "hello", "thresholds": A["density_thresholds"]}))
+            seen, last = -1, 0.0
+            while True:
+                job = QUEUE.get(jid)
+                if not job:
+                    ws.send(sock, json.dumps({"type": "error", "error": "no such run"}))
+                    break
+                msg = ws.recv(sock, 0.1)
+                if msg:
+                    op, cmd = msg
+                    if op == 8:
+                        break
+                    if cmd in ("pause", "resume"):
+                        QUEUE.pause(jid, cmd == "pause")
+                    elif cmd == "cancel":
+                        QUEUE.cancel(jid)
+                st = {k: v for k, v in view(job).items() if k in ("state", "pct", "phase", "paused", "seconds", "stream",
+                                                                    "scenario", "label")}
+                if job.state not in ("queued", "running"):
+                    ws.send(sock, json.dumps({"type": "end", **st, "run_id": job.run_id, "error": job.error,
+                                              "base": BASE.get(jid)}))
+                    break
+                if job.live and job.live_n != seen:      # frame JSON comes from our own simulation process
+                    seen = job.live_n
+                    ws.send(sock, '{"type":"frame","status":' + json.dumps(st) + ',"frame":' + job.live + "}")
+                elif time.time() - last > 0.5:
+                    last = time.time()
+                    ws.send(sock, json.dumps({"type": "status", **st}))
+            ws.send(sock, "", 8)
+        except (OSError, ConnectionError):
+            pass                                       # viewer closed the tab: nothing to clean up
+        finally:
+            STREAM.release()
 
     def do_POST(self):
         p = self.path.split("?")[0].rstrip("/")
@@ -137,7 +196,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             req = runner.request(body["scenario"], body.get("args"), body.get("whatif"), body.get("mode", "full"))
         except (KeyError, ValueError, TypeError) as e:
             return self.send_json({"error": f"bad request: {e}"}, 400)
-        job = QUEUE.submit(req, body.get("label", ""))
+        job = QUEUE.submit(req, body.get("label", ""), stream=bool(body.get("live")) and QUEUE.streaming() is None)
         BASE[job.id] = body.get("base")
         return self.send_json(view(job))
 
