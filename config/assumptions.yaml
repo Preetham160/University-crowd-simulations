@@ -66,13 +66,38 @@ capacities:
   auditorium_seats: null
 
 timetable:
-  # ASSUMPTION: generic Indian university day until real timetable supplied.
-  day_start: "09:00"
-  day_end: "16:30"
-  period_minutes: 60
-  break_minutes: 10
-  lunch_start: "13:00"
-  lunch_minutes: 45
+  # ASSUMPTION: generic Indian university day until the real REVA timetable is supplied.
+  periods:            # [start, end] of each teaching period
+    - ["09:00", "09:55"]
+    - ["10:00", "10:55"]
+    - ["11:10", "12:05"]   # 15-min tea break before this
+    - ["12:10", "13:05"]
+    - ["13:50", "14:45"]   # lunch 13:05–13:50
+    - ["14:50", "15:45"]
+  lunch: ["13:05", "13:50"]
+  class_prob: 0.8          # chance a student has a class in a given period
+  home_block_prob: 0.6     # chance that class is in the student's "home" block (department)
+  # what students do in a free period / at lunch (probabilities, each block sums to 1)
+  free_period: {library: 0.3, food: 0.2, lawn: 0.25, stay: 0.25}
+  lunch_choice: {food: 0.75, lawn: 0.15, library: 0.10}
+
+arrival:
+  # ASSUMPTION: arrival windows [from, to] and bus timings.
+  hostel: ["08:20", "08:55"]
+  walk_in: ["08:00", "08:55"]
+  parking: ["08:00", "08:50"]
+  faculty_staff: ["08:00", "08:45"]
+  bus_times: ["08:15", "08:25", "08:35", "08:45"]   # buses arrive at the bus bay
+  bus_capacity: 50
+  # which outer gate walk-ins use (by gate name in campus_overrides.yaml)
+  gate_share: {"Main Gate (assumed)": 0.6, "Back Gate": 0.25, "West Gate (unnamed in OSM)": 0.15}
+
+departure:
+  # ASSUMPTION
+  bus_times: ["16:00", "16:20", "16:45", "17:15"]
+  linger_prob: 0.2          # students who stay after class (library/lawn/food)
+  linger_until: ["16:30", "18:30"]
+  faculty_leave: ["16:30", "17:45"]
 
 buildings:
   # ASSUMPTION: storey height and default storeys when OSM has no building:levels.

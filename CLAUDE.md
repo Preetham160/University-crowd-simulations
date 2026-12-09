@@ -31,10 +31,14 @@ data/campus.json            GENERATED campus model used by sims + viewer (commit
 data/sumo/campus.net.xml    GENERATED SUMO network (gitignored)
 campustwin/                 python package
   config.py  geo.py         assumptions loader; LocalFrame lat/lon <-> metres
-  campus/                   osm_fetch.py, build.py (-> campus.json), sumo_net.py (netconvert)
-  agents/ peds/ traffic/ metrics/ scenarios/   (later stages)
-scripts/                    check_install, hello_*, build_campus, serve
-web/                        index.html, css/app.css, js/main.js (UI) + js/scene.js (Three.js)
+  campus/                   osm_fetch.py, build.py (-> campus.json), sumo_net.py (netconvert),
+                            walkgraph.py (OSM walking graph, places, all-pairs shortest paths)
+  agents/population.py      synthetic agents + DayPlanner (timetable-driven trips)
+  scenarios/normal_day.py   scenario 1 -> replay dict (paths + flat trips)
+  peds/ traffic/ metrics/   (later stages)
+scripts/                    check_install, hello_*, build_campus, run_normal_day, serve
+web/                        index.html, css/app.css, js/main.js (UI/player), js/scene.js (Three.js
+                            scene: sky, trees, facades), js/agents.js (Crowd: InstancedMesh replay)
 output/                     run outputs (gitignored)
 tests/                      pytest
 ```
@@ -49,14 +53,16 @@ uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e . pyt
 .venv/bin/python scripts/hello_sumo.py
 .venv/bin/python scripts/hello_jupedsim.py
 .venv/bin/python scripts/build_campus.py        # OSM -> data/campus.json + SUMO net (--refresh re-downloads)
-.venv/bin/python scripts/serve.py               # viewer at http://localhost:8000/web/  (?view=top)
+.venv/bin/python scripts/run_normal_day.py      # -> output/runs/normal_day/replay.json (5,000 agents)
+.venv/bin/python scripts/serve.py               # viewer at http://localhost:8000/web/
+                                                # URL opts: ?t=12:05 &view=top &play &scenario=normal_day
 .venv/bin/python -m pytest -q
 ```
 
 ## Stage checklist
 - [x] 1. Plan + CLAUDE.md + scaffold + install check (SUMO & JuPedSim hello-world pass)
 - [x] 2. REVA map import (Nominatim verify → OSM) → SUMO net + zones + 3D static viewer
-- [ ] 3. Agents + timetable + normal-day replay in viewer
+- [x] 3. Agents + timetable + normal-day replay in viewer (+ realistic sky/trees/facades)
 - [ ] 4. Evacuation scenario (JuPedSim) + metrics  ← user's priority
 - [ ] 5. Event/fest crowd + density danger flags
 - [ ] 6. Class-change, canteen, library scenarios
@@ -71,6 +77,13 @@ uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e . pyt
 - OSM has 14 campus buildings (7 named). Uses of unnamed ones, hostels, main gate (NW gate to
   Bellahalli Main Rd), assembly points, bus bay are ASSUMPTIONS in campus_overrides.yaml.
 - Total assumed capacity ~16k. SUMO net: 455 edges, 262 car/bus, 16 pedestrian-only.
+
+## Replay format (Stage 3) — reuse for later scenarios
+`output/runs/<scenario>/replay.json`: meta (day window, periods, lunch, purposes), places
+[{id,name,kind,xy,open}], paths [{pts:[x,y,...], len}], agents {role, home, speed, gone, origin,
+start}, trips = flat [depart_s, path_id, dest_place, purpose] * n. The viewer interpolates
+positions (no per-second frames). Population slider = first N agents (no re-run needed).
+Stage 4 (JuPedSim) will need per-frame trajectories instead -> add a second, frame-based format.
 
 ## Notes / gotchas
 - SUMO flows: don't combine `end` + `number` with `period`.

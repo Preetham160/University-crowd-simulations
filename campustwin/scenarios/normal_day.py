@@ -1,0 +1,62 @@
+"""Scenario 1 — Normal day: timetable-driven movement of the synthetic population.
+
+Produces a compact replay: shared walking paths + each agent's list of trips.
+The viewer interpolates positions, so the file stays small even for 5,000 agents.
+"""
+import json
+from pathlib import Path
+
+from campustwin.agents.population import PURPOSES, DayPlanner
+from campustwin.campus.walkgraph import WalkGraph, all_paths, build_places
+from campustwin.config import ROOT, load_assumptions
+from campustwin.geo import LocalFrame
+
+
+def run(n_agents: int | None = None, seed: int = 7) -> dict:
+    a = load_assumptions()
+    campus = json.loads((ROOT / "data" / "campus.json").read_text())
+    frame = LocalFrame(a["campus"]["center_lat"], a["campus"]["center_lon"])
+    graph = WalkGraph(ROOT / "data" / "osm" / "features.json", frame)
+    places = build_places(campus, graph)
+    paths, index = all_paths(places, graph)
+
+    planner = DayPlanner(a, places, lambda i, j: 0.0 if i == j else paths[index[(i, j)]]["len"], seed)
+    agents = planner.make_agents(n_agents or a["population"]["max"])
+
+    # Flatten trips: per agent a start offset into one flat [depart, path_id, dest, purpose, ...] list.
+    trips, starts = [], []
+    for ag in agents:
+        starts.append(len(trips) // 4)
+        for depart, i, j, purpose in ag.trips:
+            trips += [depart, index[(i, j)], j, purpose]
+    starts.append(len(trips) // 4)
+
+    return {
+        "meta": {
+            "scenario": "normal_day", "seed": seed, "agents": len(agents),
+            "default_population": a["population"]["default"],
+            "day": [6 * 3600 + 1800, 19 * 3600 + 1800],
+            "periods": a["timetable"]["periods"], "lunch": a["timetable"]["lunch"],
+            "buses_needed": planner.buses_needed, "purposes": PURPOSES,
+            "note": "Synthetic agents. Timetable, arrival times and choices are ASSUMPTIONS.",
+        },
+        "places": [{k: p[k] for k in ("id", "name", "kind", "xy", "open")} |
+                   {k: p[k] for k in ("capacity", "radius") if p.get(k)} for p in places],
+        "paths": paths,
+        "agents": {
+            "role": [ag.role for ag in agents],
+            "home": [ag.home for ag in agents],
+            "speed": [ag.speed for ag in agents],
+            "gone": [ag.gone_at for ag in agents],
+            "origin": [ag.origin for ag in agents],
+            "start": starts,
+        },
+        "trips": trips,
+    }
+
+
+def write(replay: dict, out_dir: Path = ROOT / "output" / "runs" / "normal_day") -> Path:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    out = out_dir / "replay.json"
+    out.write_text(json.dumps(replay, separators=(",", ":")))
+    return out
