@@ -34,7 +34,7 @@ function change(a, b, k) {
   return [txt + pct, cls];
 }
 
-export function setupWhatIf({ runs, runId, replay, params }) {
+export function setupWhatIf({ runs, runId, replay, params, staticDemo = false }) {
   const scenario = replay?.meta.scenario ?? "normal_day";
   const me = runs.find((r) => r.id === runId) ?? { id: runId, scenario, label: "Normal day", args: {} };
   const sheet = document.createElement("div");
@@ -571,18 +571,22 @@ export function setupWhatIf({ runs, runId, replay, params }) {
     <button id="btn-compare"><svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Compare</button>
     <button id="btn-optimize"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6L20 9.3l-4 4 1 5.7-5-2.8-5 2.8 1-5.7-4-4 5.4-.7z"/></svg>Best change</button>`;
   document.body.append(bar);
+  if (staticDemo) ["#btn-ask", "#btn-whatif", "#btn-optimize"].forEach((s) => $(s).remove());   // need the local app
   if (me.mode === "preview") {                 // never let a preview pass as a final result
     const tag = document.createElement("div");
     tag.className = "notice preview-tag";
     tag.innerHTML = `<span class="dot"></span>Fast Preview – approximate (coarser time step). Re-run in Full Accuracy for final numbers.`;
     document.body.append(tag);
   }
-  $("#btn-whatif").onclick = whatIf;
-  $("#btn-ask").onclick = askSheet;
-  $("#btn-optimize").onclick = optimizeSheet;
+  if (!staticDemo) {
+    $("#btn-whatif").onclick = whatIf;
+    $("#btn-ask").onclick = askSheet;
+    $("#btn-optimize").onclick = optimizeSheet;
+  }
   const defaultBefore = () => me.base ?? sameScenario.find((r) => r.id !== runId && !r.whatif)?.id ?? sameScenario.find((r) => r.id !== runId)?.id;
   $("#btn-compare").onclick = () => compare(params.get("compare") ?? defaultBefore(), runId);
   if (params.has("compare")) compare(params.get("compare"), runId);
+  else if (staticDemo) return;
   else if (params.has("whatif")) whatIf();
   else if (params.has("optimize")) optimizeSheet();
   else if (params.has("ask")) askSheet();

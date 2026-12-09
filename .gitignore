@@ -14,3 +14,6 @@ data/sumo/
 *.env
 # the empty template (no key) stays in git: README says cp .env.example .env
 !.env.example
+
+# static demo build (scripts/build_static.py), deployed from the command line
+dist/

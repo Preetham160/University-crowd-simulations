@@ -43,7 +43,9 @@ const params = new URLSearchParams(location.search);
 const runId = params.get("scenario") ?? "normal_day";
 const campus = await (await fetch("../data/campus.json")).json();
 const runs = await fetch("../output/runs/index.json").then((r) => (r.ok ? r.json() : [])).catch(() => []);
-const live = params.get("live");                 // ?live=<job>: watch a running simulation (no replay yet)
+// Static demo build (scripts/build_static.py sets window.CAMPUSTWIN_STATIC): no server, no /api calls.
+const STATIC = window.CAMPUSTWIN_STATIC ?? null;
+const live = STATIC ? null : params.get("live");                 // ?live=<job>: watch a running simulation (no replay yet)
 const replay = live ? null : await fetch(`../output/runs/${runId}/replay.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
 const traj = ["evacuation", "event", "class_change"].includes(replay?.meta.scenario)
   ? await fetch(`../output/runs/${runId}/traj.bin`).then((r) => r.arrayBuffer()) : null;
@@ -170,7 +172,7 @@ const setPlaying = (on) => { playing = on; document.body.classList.toggle("playi
 $("#btn-play").onclick = () => { if (T >= D1) setTime(D0); setPlaying(!playing); };
 scrub.oninput = () => setTime(+scrub.value);
 // Calibration status (server only): "· 0 of 163 inputs measured" next to the notice; the notice always stays.
-fetch("/api/calibration").then((r) => (r.ok ? r.json() : null)).then((c) => {
+(STATIC ? Promise.resolve(STATIC.calibration) : fetch("/api/calibration").then((r) => (r.ok ? r.json() : null))).then((c) => {
   if (!c) return;
   $("#calib").textContent = ` · ${c.measured} of ${c.inputs} inputs measured`;
   $("#notice").title = c.measured ? `Measured: ${c.keys.join(", ")}. Everything else is still an assumption.`
@@ -242,7 +244,14 @@ $("#btn-reset").onclick = () => view.resetView();
 $("#btn-rotate").onclick = (e) => view.setAutoRotate(e.currentTarget.classList.toggle("on"));
 
 // ---------- what-if panel + before/after comparison (Stage 8) ----------
-setupWhatIf({ runs, runId, replay, params });
+setupWhatIf({ runs, runId, replay, params, staticDemo: !!STATIC });
+if (STATIC) {
+  document.body.classList.add("static-demo");
+  const b = document.createElement("div");
+  b.className = "notice static-tag";
+  b.innerHTML = `<span class="dot"></span>Demo: pre-computed runs. What-if runs, the optimizer and plain-English control need the full local app.`;
+  document.body.append(b);
+}
 if (live) setupLive({ view, params });
 
 // ---------- start (URL: ?scenario=<run id> &t=12:05 or seconds &view=top &play) ----------

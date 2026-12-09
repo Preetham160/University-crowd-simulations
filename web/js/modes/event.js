@@ -20,7 +20,7 @@ export function setup(ctx) {
   }
   const crowd = new FrameCrowd(view.scene, {
     N, traj, thresholds: thr, density: replay.density, park, parkColor: null, parkInDensity: true,
-    segments: replay.segments,
+    segments: replay.traj_segments ?? replay.segments,
   });
 
   // ---- scene markers: venue outline + stage, gate openings coloured by their peak level ----

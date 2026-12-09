@@ -18,7 +18,7 @@ export function setup(ctx) {
   });
   const crowd = new FrameCrowd(view.scene, {
     N, traj, thresholds: thr, density: replay.density, park, parkColor: SAFE_COLOR, parkInDensity: false,
-    segments: [{ t0: meta.frame_dt, dt: meta.frame_dt, f0: 0, n: meta.frames }],
+    segments: replay.traj_segments ?? [{ t0: meta.frame_dt, dt: meta.frame_dt, f0: 0, n: meta.frames }],
   });
   const alarm = toSec(meta.alarm_time);
   const series = replay.series;

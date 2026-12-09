@@ -416,3 +416,16 @@ table.opt td:nth-child(2) { max-width: 460px; }
 .lv-btns { display: flex; gap: 8px; margin-top: 12px; }
 .lv-note { margin-top: 10px; font-size: 11px; color: var(--faint); line-height: 1.45; }
 .live-mode .player { display: none; }
+/* ---------- static demo build (scripts/build_static.py) ---------- */
+.notice.static-tag { top: 62px; z-index: 39; max-width: calc(100vw - 32px); text-align: center; color: #cfd9ff;
+  background: rgba(14, 20, 44, .82); border-color: rgba(124, 156, 255, .55); }
+.notice.static-tag .dot { background: var(--accent); animation: none; flex: none; }
+body.static-demo .notice.alert { top: 100px; }
+body.static-demo .notice.preview-tag { top: 138px; }
+@media (max-width: 900px) {
+  .notice.static-tag { top: 130px; border-radius: 14px; }
+  body.static-demo .notice.alert { top: 176px; }
+  body.static-demo .notice.preview-tag { top: 214px; }
+}
+body.static-demo .sheet-wrap { padding-top: 104px; }
+body.static-demo .sheet { max-height: calc(100vh - 140px); }

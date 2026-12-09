@@ -70,7 +70,7 @@ campustwin/                 python package
 scripts/                    check_install, hello_*, build_campus, run_normal_day, run_evacuation, run_event,
                             run_class_change, run_facilities, run_traffic, reindex (KPIs + cache keys for old
                             runs), run_presets (demo presets, cached),
-                            run_optimizer, serve (static + /api/whatif/spec + /api/runs [+ /<job>, /<job>/cancel]
+                            run_optimizer, build_static (dist/ for static hosting), serve (static + /api/whatif/spec + /api/runs [+ /<job>, /<job>/cancel]
                             + /api/optimize [+ /cancel] + /api/ask + /api/explain + WS /ws/live?job=)
 web/                        index.html, css/app.css
   js/main.js                core: load run, scenario picker, layers, info panel, player, picking
@@ -85,6 +85,7 @@ web/                        index.html, css/app.css
   js/modes/{normal,evacuation,event,classchange,facilities,traffic}.js   per-scenario UI (setup(ctx) ->
                             mode object, may be async; facilities/traffic wrap normal and load meta.source)
 output/                     run outputs (gitignored)
+dist/                       GENERATED static demo site (gitignored; scripts/build_static.py)
 tests/                      pytest
 ```
 Coordinates: local metres, x = east, y = north of campus centre (13.1154027 N, 77.6357699 E),
@@ -375,6 +376,21 @@ Stage 4 (JuPedSim) will need per-frame trajectories instead -> add a second, fra
 - Known issues (open): doors still ~1/2 of assumed flow (people keep the door chosen at the start -> uneven doors);
   engine time gap untuned (bottleneck flow ~half of experiments); warn 4 p/m² late for moving crowds; nobody leaves
   campus at lunch; Fast Preview up to ±25%; indoor movement and SUMO traffic unvalidated; NBC figures unverified.
+
+## Static demo deploy (Vercel)
+- `.venv/bin/python scripts/build_static.py [--runs <ids or patterns>] [--frame-step N] [--max-file-mb 50]` -> dist/
+  (index.html -> web/, web/, data/campus.json, output/runs/<id>/ + index.json; same relative paths as serve.py).
+  Adds the normal-day plans that facilities/traffic runs read (meta.source). replay.json rewritten compactly (no loss).
+  traj.bin > 50 MB (or --frame-step) keeps 1 frame in k -> replay.traj_segments (people only; charts keep full detail).
+  Never touches output/. Stops if a .env file or key-like text ends up in dist/. Prints size vs Vercel CLI limits.
+- dist/web/index.html gets window.CAMPUSTWIN_STATIC {calibration}: viewer makes no /api calls, shows the demo banner,
+  keeps only Compare (What-if / Best change / Ask / live removed); OSM attribution + assumed-numbers notice stay.
+- All runs = 695 MB: fits Vercel Pro (1 GB CLI upload), NOT Hobby (100 MB). Hobby: pick runs, e.g. `--frame-step 2
+  --runs normal_day evac-main-block-1130-1500 "evac-main-block-1130-1500-wi-*" event-stadium-3000-1800
+  class-change-p3-5000 facilities-5000 facilities-5000-exam traffic-5000` (45 MB).
+- Deploy: `npx vercel@latest login` once, then `cd dist && npx vercel@latest deploy --prod` (static, no build step).
+- Checked: python -m http.server in dist/ + headless Chrome via DevTools protocol (8 URLs: root redirect, evacuation,
+  thinned event 6000, class change, facilities, traffic, compare, ?whatif&live ignored): no console errors, no 404s.
 
 ## Notes / gotchas
 - SUMO flows: don't combine `end` + `number` with `period`.

@@ -15,7 +15,7 @@ export function setup(ctx) {
   const N = meta.agents, series = replay.series, seg = replay.segments[0];
   const level = (d) => (d >= thr.danger ? "danger" : d >= thr.warn ? "warn" : "ok");
 
-  const crowd = new FrameCrowd(view.scene, { N, traj, thresholds: thr, density: replay.density, segments: replay.segments });
+  const crowd = new FrameCrowd(view.scene, { N, traj, thresholds: thr, density: replay.density, segments: replay.traj_segments ?? replay.segments });
 
   // ---- markers: building doors (ring size/colour = worst queue) + density hotspots ----
   const markers = new THREE.Group();
