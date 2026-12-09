@@ -341,6 +341,11 @@ Stage 4 (JuPedSim) will need per-frame trajectories instead -> add a second, fra
   Fresh-clone check (clone -> uv venv -> install -> build_campus -> smoke -> pytest): passed after fixing scripts that
   read the plan from a fixed output path; the optimizer cache test skips when no baseline is on disk.
   Removed scripts/profile_run.py (every run prints its phase table) and unused imports/variables (ruff F401/F841).
+- B: README.md (problems, features, setup, running, data-flow diagram, layout, limitations, credits). Screenshots in
+  docs/img/ (headless Chrome; evacuation ?t= takes seconds after the alarm, e.g. t=420). Licences read from installed
+  package metadata (SUMO EPL-2.0 OR GPL-2.0+, JuPedSim LGPL-3.0+, numpy/shapely BSD-3, pyyaml/pyproj/pytest MIT,
+  anthropic Apache-2.0), three.js MIT from its package.json, OSM ODbL + fonts OFL-1.1 from official pages.
+  Project licence: existing Apache-2.0 LICENSE kept.
 
 ## Notes / gotchas
 - SUMO flows: don't combine `end` + `number` with `period`.
