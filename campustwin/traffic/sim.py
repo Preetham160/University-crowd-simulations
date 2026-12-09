@@ -161,6 +161,10 @@ def run_traffic(campus: dict, replay: dict, a: dict, net_file: Path, n_agents: i
                      "edges": access_edges(c), "ped": nearest_edge(geo, c, "pedestrian"),
                      "inside": boundary.contains(Point(c)), "used": 0.0, "enroute": 0.0, "full_s": 0,
                      "series": []})
+    if tc.get("no_campus_parking"):           # what-if: campus road closed to cars -> inside lots unusable
+        for l in lots:
+            if l["inside"]:
+                l["spaces"] = 0
     lots.sort(key=lambda l: (not l["inside"], l["spaces"]))      # small inside lots first, then outside
     space = lambda kind: pk["two_wheeler_space"] if kind == "two_wheeler" else 1.0
 
@@ -457,7 +461,7 @@ def run_traffic(campus: dict, replay: dict, a: dict, net_file: Path, n_agents: i
                 if pid in persons and traci.person.getSpeed(pid) < 0.1:
                     persons[pid]["wait"] += rec
             for lot in lots:
-                if lot["used"] >= lot["spaces"] - 0.5:
+                if lot["spaces"] and lot["used"] >= lot["spaces"] - 0.5:
                     lot["full_s"] += rec
             series["t"].append(T)
             series["vehicles"].append(len(ids))

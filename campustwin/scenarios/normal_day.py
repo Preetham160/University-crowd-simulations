@@ -11,6 +11,7 @@ from campustwin.agents.population import PURPOSES, DayPlanner
 from campustwin.campus.walkgraph import WalkGraph, all_paths, build_places
 from campustwin.config import ROOT, load_assumptions
 from campustwin.geo import LocalFrame
+from campustwin.whatif import load_campus
 
 
 def with_exam_season(a: dict) -> dict:
@@ -27,7 +28,7 @@ def run(n_agents: int | None = None, seed: int = 7, a: dict | None = None, exam:
     exam = exam or a["exam_season"]["enabled"]
     if exam:
         a = with_exam_season(a)
-    campus = json.loads((ROOT / "data" / "campus.json").read_text())
+    campus = load_campus(a)                       # what-if: closed gates removed
     frame = LocalFrame(a["campus"]["center_lat"], a["campus"]["center_lon"])
     graph = WalkGraph(ROOT / "data" / "osm" / "features.json", frame)
     places = build_places(campus, graph)

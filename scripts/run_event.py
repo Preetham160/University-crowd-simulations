@@ -8,6 +8,7 @@ import json
 
 from campustwin.config import ROOT, load_assumptions
 from campustwin.peds.event import run_event
+from campustwin import whatif
 
 a = load_assumptions()
 cfg = a["event"]
@@ -17,27 +18,28 @@ ap.add_argument("--attendance", type=int, default=cfg["attendance"])
 ap.add_argument("--start", default=cfg["start"], help="event start HH:MM")
 ap.add_argument("--duration", type=int, default=cfg["duration_min"], help="minutes")
 ap.add_argument("--seed", type=int, default=5)
+ap.add_argument("--whatif", default=None, help="what-if JSON (campustwin/whatif.py), e.g. '{\"rain\": true}'")
 args = ap.parse_args()
+wi = whatif.parse(args.whatif)
+a = whatif.apply(a, wi)
 
-campus = json.loads((ROOT / "data/campus.json").read_text())
+campus = whatif.load_campus(a)
 print(f"Event: {args.venue}, {args.attendance} people, {args.start} for {args.duration} min")
 r = run_event(campus, a, args.venue, args.attendance, args.start, args.duration, args.seed)
 
-run_id = f"event-{args.venue.lower().replace(' ', '-')}-{args.attendance}-{args.start.replace(':', '')}"
+base_id = f"event-{args.venue.lower().replace(' ', '-')}-{args.attendance}-{args.start.replace(':', '')}"
+run_id = whatif.run_id(base_id, wi)
 out = ROOT / "output/runs" / run_id
 out.mkdir(parents=True, exist_ok=True)
 (out / "traj.bin").write_bytes(r.pop("frames").tobytes())
 meta = {"scenario": "event", "run_id": run_id, "venue": args.venue, "attendance": args.attendance,
         "agents": r["metrics"]["attendance"], "start": args.start, "duration_min": args.duration,
-        "thresholds": a["density_thresholds"],
+        "thresholds": a["density_thresholds"], "whatif": wi,
         "note": "Synthetic attendees. Arrival times, origins, gate widths and venue packing are ASSUMPTIONS."}
 (out / "replay.json").write_text(json.dumps({"meta": meta, **r}, separators=(",", ":")))
 
-idx_file = ROOT / "output/runs/index.json"
-idx = json.loads(idx_file.read_text()) if idx_file.exists() else []
-idx = [x for x in idx if x["id"] != run_id] + [{"id": run_id, "scenario": "event",
-       "label": f"Event · {args.venue} · {args.attendance} · {args.start}"}]
-idx_file.write_text(json.dumps(idx, indent=1))
+whatif.register(run_id, "event", f"Event · {args.venue} · {args.attendance} · {args.start}", {"meta": meta, **r},
+                {"venue": args.venue, "attendance": args.attendance, "start": args.start}, wi, base_id)
 
 m = r["metrics"]
 mmss = lambda s: "–" if s is None else f"{int(s // 60)}:{int(s % 60):02d}"

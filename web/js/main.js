@@ -1,6 +1,7 @@
 // CampusTwin viewer core: loads the campus + a scenario run, builds the scene and the shared UI
 // (layers, info panel, player, picking). Scenario-specific parts live in js/modes/*.js.
 import { createCampusScene, TYPE_COLORS } from "./scene.js";
+import { setupWhatIf } from "./whatif.js";
 
 const $ = (s) => document.querySelector(s);
 const fmt = (n) => Number(n).toLocaleString("en-IN");
@@ -52,7 +53,8 @@ setTimeout(() => $("#loader").classList.add("done"), 300);
 
 // scenario picker
 const picker = $("#scenario");
-picker.innerHTML = [{ id: "normal_day", label: "Normal day" }, ...runs]
+if (!runs.some((r) => r.id === "normal_day")) runs.unshift({ id: "normal_day", scenario: "normal_day", label: "Normal day" });
+picker.innerHTML = runs
   .map((r) => `<option value="${r.id}" ${r.id === runId ? "selected" : ""}>${r.label}</option>`).join("");
 picker.onchange = () => { location.search = `?scenario=${picker.value}`; };
 
@@ -226,6 +228,9 @@ $("#view-seg").querySelectorAll("button").forEach((btn) => (btn.onclick = () => 
 }));
 $("#btn-reset").onclick = () => view.resetView();
 $("#btn-rotate").onclick = (e) => view.setAutoRotate(e.currentTarget.classList.toggle("on"));
+
+// ---------- what-if panel + before/after comparison (Stage 8) ----------
+setupWhatIf({ runs, runId, replay, params });
 
 // ---------- start (URL: ?scenario=<run id> &t=12:05 or seconds &view=top &play) ----------
 showSummary();

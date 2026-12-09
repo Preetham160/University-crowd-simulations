@@ -16,6 +16,7 @@ from campustwin.agents.population import ARRIVE, hm
 from campustwin.config import ROOT, load_assumptions
 from campustwin.scenarios.normal_day import run as run_normal_day, write
 from campustwin.traffic.sim import run_traffic
+from campustwin import whatif
 
 a = load_assumptions()
 ap = argparse.ArgumentParser()
@@ -25,20 +26,18 @@ ap.add_argument("--gate-check", type=float, default=None, help="what-if: car che
 ap.add_argument("--extra-shuttles", type=int, default=None, help="what-if: extra buses (morning fleet and per evening slot)")
 ap.add_argument("--no-walkers", action="store_true", help="what-if: people cross by footbridge (not on the road)")
 ap.add_argument("--seed", type=int, default=8)
+ap.add_argument("--whatif", default=None, help="what-if JSON (campustwin/whatif.py)")
 args = ap.parse_args()
-if args.vph is not None:
-    a["traffic"]["background_vph_per_direction"] = args.vph
-if args.gate_check is not None:
-    a["traffic"]["gate_check_s"]["car"] = args.gate_check
-if args.extra_shuttles is not None:
-    a["arrival"]["extra_shuttles"] = a["departure"]["extra_shuttles"] = args.extra_shuttles
-if args.no_walkers:
-    a["traffic"]["pedestrians_on_road"] = False
-whatif = args.vph is not None or args.gate_check is not None or args.extra_shuttles is not None
+wi = whatif.parse(args.whatif)          # the flags above are shorthands for what-if keys
+for key, v in (("vph", args.vph), ("gate_check", args.gate_check), ("extra_shuttles", args.extra_shuttles),
+               ("footbridge", args.no_walkers or None)):
+    if v is not None:
+        wi[key] = v
+a = whatif.apply(a, wi)
 
-campus = json.loads((ROOT / "data/campus.json").read_text())
-# the plan: re-planned in-process when the what-if changes the bus fleet
-plan = (run_normal_day(a=a) if args.extra_shuttles is not None
+campus = whatif.load_campus(a)
+# the plan: re-planned in-process when the what-if changes it (bus fleet, rain, timings)
+plan = (run_normal_day(a=a) if wi.keys() & whatif.PLAN_KEYS
         else json.loads((ROOT / "output/runs/normal_day/replay.json").read_text()))
 net = ROOT / "data/sumo/campus.net.xml"
 print(f"Morning {a['traffic']['window'][0]}–{a['traffic']['window'][1]}, {args.agents} agents")
@@ -53,8 +52,9 @@ pm.pop("arrivals")
 for i, t in pm.pop("departures").items():      # actual departures (bus left / drove off)
     day["agents"]["gone"][i] = int(t)
 day["meta"]["note"] += " Arrival and departure times of bus riders and drivers come from the SUMO traffic run."
-suffix = ("-footbridge" if args.no_walkers else "") + ("-whatif" if whatif else "")
-src = "normal_day_traffic" + suffix          # the re-planned day for this run
+base_id = f"traffic-{args.agents}"
+run_id = whatif.run_id(base_id, wi)
+src = "normal_day_traffic" + run_id[len(base_id):]   # the re-planned day for this run
 write(day, ROOT / "output/runs" / src)
 
 
@@ -84,22 +84,17 @@ for i in range(args.agents):
     late_now += c[0] > start
 r["metrics"]["late_first_class_due_to_traffic"] = late_now - late_plan
 
-run_id = f"traffic-{args.agents}{suffix}"
 out = ROOT / "output/runs" / run_id
 out.mkdir(parents=True, exist_ok=True)
 meta = {"scenario": "traffic", "run_id": run_id, "source": src, "agents": args.agents,
         "window": a["traffic"]["window"], "window_pm": a["traffic"]["window_pm"], "traffic_cfg": a["traffic"],
         "extra_shuttles": a["arrival"].get("extra_shuttles", 0), "periods": a["timetable"]["periods"],
-        "lunch": a["timetable"]["lunch"], "thresholds": a["density_thresholds"],
+        "lunch": a["timetable"]["lunch"], "thresholds": a["density_thresholds"], "whatif": wi,
         "note": "Synthetic vehicles from the normal-day plan. Road speeds, through traffic, mode split, gate "
                 "check, bus timings and parking spaces are ASSUMPTIONS (no traffic counts yet)."}
 (out / "replay.json").write_text(json.dumps({"meta": meta, "am": r, "pm": pm}, separators=(",", ":")))
-idx_file = ROOT / "output/runs/index.json"
-idx = json.loads(idx_file.read_text()) if idx_file.exists() else []
-idx = [x for x in idx if x["id"] != run_id] + [{"id": run_id, "scenario": "traffic",
-       "label": f"Traffic · buses & parking · {args.agents}" + (" · footbridge" if args.no_walkers else "") +
-                (" · what-if" if whatif else "")}]
-idx_file.write_text(json.dumps(idx, indent=1))
+whatif.register(run_id, "traffic", f"Traffic · buses & parking · {args.agents}", {"meta": meta, "am": r, "pm": pm},
+                {"agents": args.agents}, wi, base_id)
 
 hhmm = lambda s: f"{int(s // 3600):02d}:{int(s % 3600 // 60):02d}"
 mmss = lambda s: f"{int(s // 60)}:{int(s % 60):02d}"

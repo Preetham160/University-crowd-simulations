@@ -1,0 +1,296 @@
+// Stage 8: what-if control panel + before/after comparison.
+//  - What-if sheet: change the current run's settings (population, time, rain, timings, canteen capacity,
+//    closed gates, exits, shuttles ...) and run a new simulation through scripts/serve.py's /api/whatif.
+//  - Compare sheet: headline KPIs of two runs side by side (from output/runs/index.json) with the change,
+//    plus their main curves overlaid. Opens with ?compare=<run id> (before) against the current run (after).
+
+const $ = (s, el = document) => el.querySelector(s);
+const fmt = (n) => Number(n).toLocaleString("en-IN");
+const hhmm = (s) => `${String(Math.floor(s / 3600) % 24).padStart(2, "0")}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}`;
+const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const short = (s) => s.replace(/ \((assumed|unnamed in OSM)\)/, "");
+
+/** KPI value -> text by unit. */
+function show(v, unit) {
+  if (v == null) return "–";
+  if (unit === "s") return mmss(v);
+  if (unit === "p/m2") return `${v.toFixed(2)} <small>p/m²</small>`;
+  if (unit === "%") return `${Math.round(v)}<small>%</small>`;
+  return fmt(Math.round(v));
+}
+/** Change from a to b: text + class (better / worse / same / none). */
+function change(a, b, k) {
+  if (a == null || b == null) return ["–", "none"];
+  const d = b - a;
+  if (Math.abs(d) < 1e-9 || (k.unit === "s" && Math.abs(d) < 0.5)) return ["no change", "same"];
+  const txt = (d > 0 ? "+" : "−") + (k.unit === "s" ? mmss(Math.abs(d)) : k.unit === "p/m2" ? Math.abs(d).toFixed(2)
+    : k.unit === "%" ? `${Math.round(Math.abs(d))} pts` : fmt(Math.round(Math.abs(d))));
+  const pct = a ? ` <small>${d > 0 ? "+" : "−"}${Math.abs((100 * d) / a).toFixed(0)}%</small>` : "";
+  const cls = k.better === "none" ? "none" : (d < 0) === (k.better === "lower") ? "better" : "worse";
+  return [txt + pct, cls];
+}
+
+export function setupWhatIf({ runs, runId, replay, params }) {
+  const scenario = replay?.meta.scenario ?? "normal_day";
+  const me = runs.find((r) => r.id === runId) ?? { id: runId, scenario, label: "Normal day", args: {} };
+  const sheet = document.createElement("div");
+  sheet.className = "sheet-wrap";
+  sheet.innerHTML = `<div class="glass sheet"><button class="x" title="Close (Esc)">×</button><div class="body"></div></div>`;
+  document.body.append(sheet);
+  const body = $(".body", sheet);
+  const close = () => sheet.classList.remove("open");
+  $(".x", sheet).onclick = close;
+  sheet.onclick = (e) => { if (e.target === sheet) close(); };
+  addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+  const open = (html) => { body.innerHTML = html; sheet.classList.add("open"); };
+
+  // -------------------------------------------------------------- compare
+  const sameScenario = runs.filter((r) => r.scenario === scenario && r.kpis);
+  function compare(aId, bId) {
+    const A = runs.find((r) => r.id === aId), B = runs.find((r) => r.id === bId);
+    const opts = (sel) => sameScenario.map((r) => `<option value="${r.id}" ${r.id === sel ? "selected" : ""}>${esc(r.label)}</option>`).join("");
+    if (!A || !B) {
+      return open(`<h3>Before / after</h3><p class="lead">Needs two runs of the same scenario. Make one with
+        <b>What-if</b>, then compare it here.</p>`);
+    }
+    const rows = A.kpis.map((k) => {
+      const kb = B.kpis.find((x) => x.k === k.k) ?? {};
+      const [txt, cls] = change(k.v, kb.v, k);
+      return { k, kb, txt, cls, rel: k.v ? Math.abs((kb.v - k.v) / k.v) : 0 };
+    });
+    const best = rows.filter((r) => r.cls === "better").sort((x, y) => y.rel - x.rel)[0];
+    const worst = rows.filter((r) => r.cls === "worse").sort((x, y) => y.rel - x.rel)[0];
+    open(`
+      <h3>Before / after</h3>
+      <p class="lead">Same synthetic people, same random draws — only the what-if differs. All numbers are assumed until calibrated.</p>
+      <div class="pair">
+        <label><span class="tag a">Before</span><select id="cmp-a">${opts(aId)}</select></label>
+        <span class="arrow">→</span>
+        <label><span class="tag b">After</span><select id="cmp-b">${opts(bId)}</select></label>
+      </div>
+      ${B.whatif || A.whatif ? `<div class="changes">${[["Before", A], ["After", B]].filter(([, r]) => r.whatif)
+        .map(([w, r]) => `<span class="chip">${w}: ${esc(r.label.split("what-if: ")[1] ?? "")}</span>`).join("")}</div>` : ""}
+      <div class="verdict">
+        ${best ? `<div class="v better"><div class="k">Biggest improvement</div><b>${best.k.label}</b><span>${best.txt}</span></div>` : ""}
+        ${worst ? `<div class="v worse"><div class="k">Biggest trade-off</div><b>${worst.k.label}</b><span>${worst.txt}</span></div>` : ""}
+        ${!best && !worst ? `<div class="v"><div class="k">Result</div><b>No measurable change in the headline metrics</b></div>` : ""}
+      </div>
+      <table class="kpis">
+        <thead><tr><th>Metric</th><th>Before</th><th>After</th><th>Change</th></tr></thead>
+        <tbody>${rows.map(({ k, kb, txt, cls }) => `<tr><td>${k.label}</td><td>${show(k.v, k.unit)}</td>
+          <td>${show(kb.v, k.unit)}</td><td class="${cls}">${txt}</td></tr>`).join("")}</tbody>
+      </table>
+      ${A.curve && B.curve ? `<div class="chart"><div class="hd"><b>${A.curve.label}</b><span>
+        <span class="key" style="--c:#8b94ab">before</span><span class="key" style="--c:#4fe3c1">after</span></span></div>
+        <canvas id="cmp-ch"></canvas><div class="axis" id="cmp-ax"></div></div>` : ""}
+      <div class="actions"><a class="btn ghost" href="?scenario=${A.id}">Open “before”</a>
+        <a class="btn" href="?scenario=${B.id}&compare=${A.id}">Open “after”</a></div>`);
+    $("#cmp-a").onchange = (e) => compare(e.target.value, bId);
+    $("#cmp-b").onchange = (e) => compare(aId, e.target.value);
+    if (A.curve && B.curve) requestAnimationFrame(() => drawCurves($("#cmp-ch"), $("#cmp-ax"), A.curve, B.curve));
+  }
+
+  function drawCurves(cv, ax, a, b) {
+    const dpr = devicePixelRatio, w = cv.clientWidth, h = cv.clientHeight;
+    cv.width = w * dpr; cv.height = h * dpr;
+    const g = cv.getContext("2d");
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const all = [...a.t, ...b.t], t0 = Math.min(...all), t1 = Math.max(...all);
+    const vmax = Math.max(1e-6, ...a.v.filter((v) => v != null), ...b.v.filter((v) => v != null)) * 1.08;
+    const X = (t) => ((t - t0) / Math.max(1, t1 - t0)) * w, Y = (v) => h - (v / vmax) * (h - 8);
+    g.strokeStyle = "rgba(255,255,255,.06)";
+    for (let i = 1; i < 4; i++) { g.beginPath(); g.moveTo(0, (h * i) / 4); g.lineTo(w, (h * i) / 4); g.stroke(); }
+    for (const [c, color, fill] of [[a, "#8b94ab", false], [b, "#4fe3c1", true]]) {
+      g.beginPath();
+      c.t.forEach((t, i) => c.v[i] != null && g[i ? "lineTo" : "moveTo"](X(t), Y(c.v[i])));
+      g.strokeStyle = color; g.lineWidth = fill ? 2 : 1.5; g.setLineDash(fill ? [] : [4, 3]); g.stroke();
+      if (fill) {
+        g.lineTo(X(c.t.at(-1)), h); g.lineTo(X(c.t[0]), h); g.closePath();
+        const gr = g.createLinearGradient(0, 0, 0, h);
+        gr.addColorStop(0, "rgba(79,227,193,.25)"); gr.addColorStop(1, "rgba(79,227,193,0)");
+        g.fillStyle = gr; g.fill();
+      }
+    }
+    const lab = (t) => (t1 - t0 < 4 * 3600 && t0 < 3600 * 3 ? mmss(t) : hhmm(t));   // evacuation: time since alarm
+    const unit = a.unit === "p/m2" ? " p/m²" : "";
+    ax.innerHTML = `<span>${lab(t0)}</span><span>max ${vmax / 1.08 >= 10 ? fmt(Math.round(vmax / 1.08)) : (vmax / 1.08).toFixed(2)}${unit}</span><span>${lab(t1)}</span>`;
+  }
+
+  // -------------------------------------------------------------- what-if form
+  let spec = null;
+  async function whatIf() {
+    open(`<h3>What-if</h3><p class="lead">Loading controls…</p>`);
+    spec = spec ?? await fetch("/api/whatif/spec").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    if (!spec) {
+      return open(`<h3>What-if</h3><p class="lead">The what-if panel needs the local server:
+        <span class="mono">.venv/bin/python scripts/serve.py</span>, then reload this page.</p>`);
+    }
+    const sc = spec.scenarios[scenario], O = spec.options;
+    const job = await fetch("/api/whatif/job").then((r) => r.json());
+    const base = { ...(me.args ?? {}) };
+    const wi0 = JSON.parse(JSON.stringify(me.whatif ?? {}));     // start from this run's what-if (if any)
+    const num = (id, label, v, attrs = "", hint = "") => `<label class="fld"><span>${label}</span>
+      <input id="${id}" type="number" value="${v ?? ""}" ${attrs}/>${hint ? `<em>${hint}</em>` : ""}</label>`;
+    const sel = (id, label, options, v) => `<label class="fld"><span>${label}</span><select id="${id}">${options
+      .map(([val, txt]) => `<option value="${esc(val)}" ${String(val) === String(v) ? "selected" : ""}>${esc(txt)}</option>`).join("")}</select></label>`;
+    const tog = (id, label, on, hint) => `<div class="tg ${on ? "on" : ""}" data-id="${id}"><span class="switch"></span>
+      <div><b>${label}</b>${hint ? `<em>${hint}</em>` : ""}</div></div>`;
+
+    // base settings (as CLI arguments of the run script)
+    const argHTML = sc.args.map((k) => {
+      if (k === "agents") return num("a-agents", "Population", base.agents ?? replay?.meta.agents, `min="${O.population.min}" max="${O.population.max}" step="100"`);
+      if (k === "attendance") return num("a-attendance", "Attendance", base.attendance, `min="100" max="12000" step="100"`);
+      if (k === "time") return `<label class="fld"><span>Alarm time</span><input id="a-time" type="time" value="${base.time ?? "11:30"}"/></label>`;
+      if (k === "start") return `<label class="fld"><span>Event start</span><input id="a-start" type="time" value="${base.start ?? "18:00"}"/></label>`;
+      if (k === "period") return sel("a-period", "Class change into", O.periods.map((p, i) => [i + 1, `Period ${i + 1} · ${p[0]}`]), base.period ?? 3);
+      if (k === "trigger") return sel("a-trigger", "Alarm in", O.buildings.map((b) => [b, short(b)]), base.trigger ?? replay?.meta.trigger);
+      if (k === "venue") return sel("a-venue", "Venue", O.venues.map((v) => [v, v]), base.venue ?? replay?.meta.venue);
+      if (k === "source") return sel("a-source", "Day", [["normal_day", "Normal day"], ["normal_day_exam", "Exam season"]], base.source ?? "normal_day");
+      return "";
+    }).join("");
+
+    const C = new Set(sc.controls);
+    const block = (title, html, note = "") => `<section class="grp"><h4>${title}</h4>${note ? `<p class="note">${note}</p>` : ""}${html}</section>`;
+    let ctl = "";
+    if (C.has("rain")) ctl += block("Weather", tog("rain", "Rain", wi0.rain,
+      `outdoor walking ×${O.rain.speed_factor_outdoor}, ${Math.round(O.rain.indoor_preference * 100)}% of lawn choices move indoors`));
+    if (C.has("offsets")) ctl += block("Stagger class timings", `<div class="grid">${O.blocks.map((b, i) =>
+      num(`off-${i}`, short(b), wi0.offsets?.[b] ?? 0, `min="0" max="30" step="5"`, "min later")).join("")}</div>`,
+      "One department per academic block (placeholder mapping, ASSUMPTION).");
+    if (C.has("counters") || C.has("seats")) ctl += block("Canteen capacity", Object.keys(O.canteen.seats).map((p, i) => `
+      <div class="grid two"><div class="nm">${p}</div>${num(`cnt-${i}`, "Counters", wi0.counters?.[p] ?? O.canteen.counters[p], `min="1" max="20"`)}
+      ${num(`seat-${i}`, "Seats", wi0.seats?.[p] ?? O.canteen.seats[p], `min="10" max="1500" step="10"`)}</div>`).join(""));
+    if (C.has("closed_gates")) ctl += block("Close a gate", `<div class="chips">${O.gates.map((g) =>
+      `<button class="pill ${wi0.closed_gates?.includes(g) ? "on" : ""}" data-gate="${esc(g)}">${short(g)}</button>`).join("")}</div>`,
+      "Nobody arrives or leaves through a closed gate; the wall stays shut there.");
+    if (C.has("exit_delta")) ctl += block("Close a stairwell / add an exit", `<div class="grid">${O.buildings.map((b) =>
+      `<div class="step" data-b="${esc(b)}"><span>${short(b)}</span><button data-d="-1">−</button><b>${wi0.exit_delta?.[b] ?? 0}</b><button data-d="1">+</button></div>`).join("")}</div>`,
+      "Exits per building change by this many (−1 = one exit/stairwell closed). At least one always stays open.");
+    if (C.has("extra_shuttles")) ctl += block("Buses", num("shuttles", "Extra shuttle buses", wi0.extra_shuttles ?? 0, `min="0" max="20"`,
+      "added to the morning fleet and to each evening departure"));
+    if (C.has("no_campus_parking") || C.has("footbridge")) ctl += block("Roads & crossings",
+      tog("nopark", "Close the campus road to cars", wi0.no_campus_parking, "Parking 1 unusable: everyone parks outside and walks in") +
+      tog("bridge", "Footbridge over Bellahalli Main Road", wi0.footbridge, "pedestrians no longer cross at road level"));
+    if (C.has("gate_check") || C.has("vph")) ctl += block("Gate & road", `<div class="grid">
+      ${num("gcheck", "Gate check per car", wi0.gate_check ?? O.traffic.gate_check, `min="0" max="30"`, "seconds")}
+      ${num("vph", "Through traffic", wi0.vph ?? O.traffic.vph, `min="0" max="1500" step="50"`, "veh/h each way")}</div>`);
+
+    open(`
+      <h3>What-if</h3>
+      <p class="lead">Starts from <b>${esc(me.label)}</b>. Change anything below and run a new simulation —
+        the same synthetic people and random draws, so differences come from your change. Playback speed is on the player bar.</p>
+      <section class="grp"><h4>Settings</h4><div class="grid">${argHTML}</div></section>
+      ${ctl}
+      <div class="runbar">
+        <div class="desc" id="wi-desc"></div>
+        <span class="eta">${sc.eta}</span>
+        <button class="btn" id="wi-run">Run what-if</button>
+      </div>
+      <div class="job" id="wi-job"></div>`);
+
+    // interactions
+    body.querySelectorAll(".tg").forEach((el) => (el.onclick = () => { el.classList.toggle("on"); describe(); }));
+    body.querySelectorAll(".pill").forEach((el) => (el.onclick = () => { el.classList.toggle("on"); describe(); }));
+    body.querySelectorAll(".step button").forEach((el) => (el.onclick = () => {
+      const b = el.parentElement.querySelector("b");
+      b.textContent = Math.max(-3, Math.min(3, +b.textContent + +el.dataset.d));
+      el.parentElement.classList.toggle("on", +b.textContent !== 0);
+      describe();
+    }));
+    body.querySelectorAll(".step").forEach((el) => el.classList.toggle("on", +$("b", el).textContent !== 0));
+    body.querySelectorAll("input,select").forEach((el) => (el.oninput = describe));
+
+    function collect() {
+      const args = {}, wi = {};
+      for (const k of sc.args) {
+        const el = $(`#a-${k}`);
+        if (el) args[k] = el.type === "number" ? +el.value : el.value;
+      }
+      if ($('.tg[data-id="rain"]')?.classList.contains("on")) wi.rain = true;
+      const offs = {};
+      O.blocks.forEach((b, i) => { const v = +($(`#off-${i}`)?.value ?? 0); if (v) offs[b] = v; });
+      if (Object.keys(offs).length) wi.offsets = offs;
+      const cnt = {}, seats = {};
+      Object.keys(O.canteen.seats).forEach((p, i) => {
+        const c = $(`#cnt-${i}`), s = $(`#seat-${i}`);
+        if (c && +c.value !== O.canteen.counters[p]) cnt[p] = +c.value;
+        if (s && +s.value !== O.canteen.seats[p]) seats[p] = +s.value;
+      });
+      if (Object.keys(cnt).length) wi.counters = cnt;
+      if (Object.keys(seats).length) wi.seats = seats;
+      const gates = [...body.querySelectorAll(".pill.on")].map((el) => el.dataset.gate);
+      if (gates.length) wi.closed_gates = gates;
+      const ex = {};
+      body.querySelectorAll(".step").forEach((el) => { const v = +$("b", el).textContent; if (v) ex[el.dataset.b] = v; });
+      if (Object.keys(ex).length) wi.exit_delta = ex;
+      if (+($("#shuttles")?.value ?? 0)) wi.extra_shuttles = +$("#shuttles").value;
+      if ($('.tg[data-id="nopark"]')?.classList.contains("on")) wi.no_campus_parking = true;
+      if ($('.tg[data-id="bridge"]')?.classList.contains("on")) wi.footbridge = true;
+      if ($("#gcheck") && +$("#gcheck").value !== O.traffic.gate_check) wi.gate_check = +$("#gcheck").value;
+      if ($("#vph") && +$("#vph").value !== O.traffic.vph) wi.vph = +$("#vph").value;
+      return { args, wi };
+    }
+    function describe() {
+      const { args, wi } = collect();
+      const parts = [];
+      for (const [k, v] of Object.entries(args)) if (String(v) !== String(base[k] ?? "")) parts.push(`${k} ${short(String(v))}`);
+      if (wi.rain) parts.push("rain");
+      for (const [b, v] of Object.entries(wi.offsets ?? {})) parts.push(`${short(b)} +${v} min`);
+      for (const [p, v] of Object.entries(wi.counters ?? {})) parts.push(`${p} ${v} counters`);
+      for (const [p, v] of Object.entries(wi.seats ?? {})) parts.push(`${p} ${v} seats`);
+      for (const g of wi.closed_gates ?? []) parts.push(`${short(g)} closed`);
+      for (const [b, v] of Object.entries(wi.exit_delta ?? {})) parts.push(`${short(b)} ${v > 0 ? "+" : ""}${v} exit`);
+      if (wi.extra_shuttles) parts.push(`+${wi.extra_shuttles} shuttles`);
+      if (wi.no_campus_parking) parts.push("campus road closed to cars");
+      if (wi.footbridge) parts.push("footbridge");
+      if (wi.gate_check != null) parts.push(`gate check ${wi.gate_check} s`);
+      if (wi.vph != null) parts.push(`${wi.vph} veh/h`);
+      $("#wi-desc").innerHTML = parts.length ? parts.map((p) => `<span class="chip">${esc(p)}</span>`).join("")
+        : `<span class="muted">No changes yet — this would re-run the baseline.</span>`;
+    }
+    describe();
+
+    $("#wi-run").onclick = async () => {
+      const { args, wi } = collect();
+      const r = await fetch("/api/whatif/run", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ scenario, args, whatif: wi, base: me.whatif ? me.base : me.id }) });
+      const j = await r.json();
+      if (!r.ok) { $("#wi-job").innerHTML = `<div class="err">${esc(j.error)}</div>`; return; }
+      poll();
+    };
+    if (job.state === "running") poll();
+
+    async function poll() {
+      $("#wi-run").disabled = true;
+      const j = await fetch("/api/whatif/job").then((r) => r.json());
+      const log = j.log.slice(-4).map((l) => `<div>${esc(l)}</div>`).join("");
+      if (j.state === "running") {
+        $("#wi-job").innerHTML = `<div class="prog"><span class="spin"></span>Simulating… <small>${j.eta ?? ""}</small></div><div class="log mono">${log}</div>`;
+        return setTimeout(poll, 1500);
+      }
+      $("#wi-run").disabled = false;
+      if (j.state === "error") {
+        $("#wi-job").innerHTML = `<div class="err">Run failed: ${esc(j.error ?? "")}</div><div class="log mono">${log}</div>`;
+        return;
+      }
+      if (j.state === "done") {
+        const cmp = j.base && j.base !== j.run_id ? `&compare=${j.base}` : "";
+        $("#wi-job").innerHTML = `<div class="ok">Done: <b>${esc(j.run_id)}</b></div><div class="log mono">${log}</div>
+          <div class="actions"><a class="btn" href="?scenario=${j.run_id}${cmp}">Open result ${cmp ? "& compare" : ""}</a></div>`;
+      }
+    }
+  }
+
+  // -------------------------------------------------------------- buttons + URL
+  const bar = document.createElement("div");
+  bar.className = "glass actions-bar";
+  bar.innerHTML = `<button id="btn-whatif"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>What-if</button>
+    <button id="btn-compare"><svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Compare</button>`;
+  document.body.append(bar);
+  $("#btn-whatif").onclick = whatIf;
+  const defaultBefore = () => me.base ?? sameScenario.find((r) => r.id !== runId && !r.whatif)?.id ?? sameScenario.find((r) => r.id !== runId)?.id;
+  $("#btn-compare").onclick = () => compare(params.get("compare") ?? defaultBefore(), runId);
+  if (params.has("compare")) compare(params.get("compare"), runId);
+  else if (params.has("whatif")) whatIf();
+}

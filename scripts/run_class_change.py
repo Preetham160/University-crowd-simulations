@@ -10,6 +10,7 @@ import json
 from campustwin.config import ROOT, load_assumptions
 from campustwin.peds.class_change import run_class_change
 from campustwin.scenarios.normal_day import run as run_normal_day
+from campustwin import whatif
 
 a = load_assumptions()
 ap = argparse.ArgumentParser()
@@ -18,13 +19,16 @@ ap.add_argument("--agents", type=int, default=a["population"]["max"], help="firs
 ap.add_argument("--seed", type=int, default=4)
 ap.add_argument("--offset", action="append", default=[],
                 help='what-if department timing: "Main Block=5" minutes later (repeatable); re-plans the day')
+ap.add_argument("--whatif", default=None, help="what-if JSON (campustwin/whatif.py), e.g. '{\"rain\": true}'")
 args = ap.parse_args()
+wi = whatif.parse(args.whatif)
+for kv in args.offset:     # --offset is shorthand for the what-if "offsets"
+    name, v = kv.rsplit("=", 1)
+    wi.setdefault("offsets", {})[name] = float(v)
+a = whatif.apply(a, wi)
 
-campus = json.loads((ROOT / "data/campus.json").read_text())
-if args.offset:   # stagger: re-plan the normal day with these department offsets (same seed)
-    for kv in args.offset:
-        name, v = kv.rsplit("=", 1)
-        a["timetable"]["department_offset_min"][name] = float(v)
+campus = whatif.load_campus(a)
+if wi.keys() & whatif.PLAN_KEYS:   # stagger / rain / gates: re-plan the normal day (same seed)
     replay = run_normal_day(a=a)
 else:
     replay = json.loads((ROOT / "output/runs/normal_day/replay.json").read_text())
@@ -32,22 +36,20 @@ start = a["timetable"]["periods"][args.period - 1][0]
 print(f"Class change into period {args.period} ({start}), {args.agents} agents")
 r = run_class_change(campus, replay, a, args.period, args.agents, args.seed)
 
-run_id = f"class-change-p{args.period}-{args.agents}" + ("-staggered" if args.offset else "")
+base_id = f"class-change-p{args.period}-{args.agents}"
+run_id = whatif.run_id(base_id, wi)
 out = ROOT / "output/runs" / run_id
 out.mkdir(parents=True, exist_ok=True)
 (out / "traj.bin").write_bytes(r.pop("frames").tobytes())
 meta = {"scenario": "class_change", "run_id": run_id, "period": args.period, "class_start": start,
         "population": args.agents, "agents": r["metrics"]["trips"], "thresholds": a["density_thresholds"],
-        "department_offset_min": a["timetable"]["department_offset_min"],
+        "department_offset_min": a["timetable"]["department_offset_min"], "whatif": wi,
         "places": [{"name": p["name"], "kind": p["kind"], "xy": p["xy"]} for p in replay["places"]],
         "note": "Synthetic people from the normal-day plan. Timetable, stair times, door count/width are ASSUMPTIONS."}
 (out / "replay.json").write_text(json.dumps({"meta": meta, **r}, separators=(",", ":")))
 
-idx_file = ROOT / "output/runs/index.json"
-idx = json.loads(idx_file.read_text()) if idx_file.exists() else []
-idx = [x for x in idx if x["id"] != run_id] + [{"id": run_id, "scenario": "class_change",
-       "label": f"Class change · period {args.period} ({start}) · {args.agents}" + (" · staggered" if args.offset else "")}]
-idx_file.write_text(json.dumps(idx, indent=1))
+whatif.register(run_id, "class_change", f"Class change · period {args.period} ({start}) · {args.agents}",
+                {"meta": meta, **r}, {"period": args.period, "agents": args.agents}, wi, base_id)
 
 m = r["metrics"]
 mmss = lambda s: f"{int(s // 60)}:{int(s % 60):02d}"

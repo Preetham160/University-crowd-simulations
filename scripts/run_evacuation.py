@@ -11,20 +11,26 @@ from campustwin.agents.population import hm
 from campustwin.config import ROOT, load_assumptions
 from campustwin.peds.evacuation import run_evacuation
 from campustwin.scenarios import normal_day
+from campustwin import whatif
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--trigger", default="Main Block", help="building name (as in the viewer)")
 ap.add_argument("--time", default="11:30", help="alarm time HH:MM")
 ap.add_argument("--agents", type=int, default=None, help="population (default from assumptions)")
 ap.add_argument("--seed", type=int, default=3)
+ap.add_argument("--whatif", default=None, help="what-if JSON (campustwin/whatif.py), e.g. '{\"rain\": true}'")
 args = ap.parse_args()
 
-a = load_assumptions()
-campus = json.loads((ROOT / "data/campus.json").read_text())
+wi = whatif.parse(args.whatif)
+a = whatif.apply(load_assumptions(), wi)
+campus = whatif.load_campus(a)
 day_file = ROOT / "output/runs/normal_day/replay.json"
-if not day_file.exists():
-    normal_day.write(normal_day.run())
-day = json.loads(day_file.read_text())
+if wi.keys() & whatif.PLAN_KEYS:            # rain / gates / timings change who is where: re-plan the day
+    day = normal_day.run(a=a)
+else:
+    if not day_file.exists():
+        normal_day.write(normal_day.run())
+    day = json.loads(day_file.read_text())
 n = min(args.agents or a["population"]["default"], day["meta"]["agents"])
 trigger = next((b for b in campus["buildings"] if b["name"].lower() == args.trigger.lower()), None)
 if trigger is None:
@@ -33,23 +39,21 @@ if trigger is None:
 print(f"Evacuation: alarm {args.time} in {trigger['name']}, population {n}")
 r = run_evacuation(campus, day, a, hm(args.time), trigger["id"], n, args.seed)
 
-run_id = f"evac-{re.sub(r'[^a-z0-9]+', '-', trigger['name'].lower()).strip('-')}-{args.time.replace(':', '')}-{n}"
+base_id = f"evac-{re.sub(r'[^a-z0-9]+', '-', trigger['name'].lower()).strip('-')}-{args.time.replace(':', '')}-{n}"
+run_id = whatif.run_id(base_id, wi)
 out = ROOT / "output/runs" / run_id
 out.mkdir(parents=True, exist_ok=True)
 (out / "traj.bin").write_bytes(r.pop("frames").tobytes())   # Int16 [frame][agent][x*10, y*10]
 meta = {"scenario": "evacuation", "run_id": run_id, "trigger": trigger["name"], "trigger_id": trigger["id"],
         "alarm_time": args.time, "agents": n, "frame_dt": a["evacuation"]["record_every_s"],
-        "frames": len(r["series"]["t"]), "thresholds": a["density_thresholds"],
+        "frames": len(r["series"]["t"]), "thresholds": a["density_thresholds"], "whatif": wi,
         "note": "Indoor egress is a hydraulic approximation (no floor plans). Pre-movement, exits, "
                 "flows and assembly points are ASSUMPTIONS until calibrated with a fire drill."}
 (out / "replay.json").write_text(json.dumps({"meta": meta, **r}, separators=(",", ":")))
 
-# index of runs for the viewer's scenario picker
-idx_file = ROOT / "output/runs/index.json"
-idx = json.loads(idx_file.read_text()) if idx_file.exists() else []
-idx = [x for x in idx if x["id"] != run_id] + [{"id": run_id, "scenario": "evacuation",
-       "label": f"Evacuation · {trigger['name']} · {args.time} · {n}"}]
-idx_file.write_text(json.dumps(idx, indent=1))
+# index of runs for the viewer's scenario picker (+ KPIs for comparisons)
+whatif.register(run_id, "evacuation", f"Evacuation · {trigger['name']} · {args.time} · {n}", {"meta": meta, **r},
+                {"trigger": trigger["name"], "time": args.time, "agents": n}, wi, base_id)
 
 m = r["metrics"]
 fmt = lambda s: "–" if s is None else f"{int(s // 60)}:{int(s % 60):02d}"

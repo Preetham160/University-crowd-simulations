@@ -33,6 +33,8 @@ data/campus.json            GENERATED campus model used by sims + viewer (commit
 data/sumo/campus.net.xml    GENERATED SUMO network (gitignored)
 campustwin/                 python package
   config.py  geo.py         assumptions loader; LocalFrame lat/lon <-> metres
+  whatif.py                 Stage 8: what-if dict -> changed assumptions/campus (apply, load_campus), run ids,
+                            register() into index.json (+KPIs), panel spec + script commands (SCENARIOS)
   campus/                   osm_fetch.py, build.py (-> campus.json), sumo_net.py (netconvert),
                             walkgraph.py (OSM walking graph, places, all-pairs shortest paths)
   agents/population.py      synthetic agents + DayPlanner (timetable-driven trips)
@@ -45,14 +47,18 @@ campustwin/                 python package
   peds/evacuation.py        scenario 6: indoor hydraulic egress (doors, flow, queues) + JuPedSim outdoors
   peds/event.py             scenario 5: ingress -> venue packing (venue_spots) -> simultaneous egress
   metrics/density.py        DensityGrid (1 m cells, 3x3 window), peak map, hotspots
+  metrics/compare.py        headline KPIs (+ better direction) and one main curve per scenario (before/after)
   traffic/sim.py            scenario 7: SUMO via TraCI — buses (bus-bay busStops), cars/two-wheelers to lots
                             (live occupancy), gate check stop, through traffic, SUMO pedestrians; NetGeo
 scripts/                    check_install, hello_*, build_campus, run_normal_day, run_evacuation, run_event,
-                            run_class_change, run_facilities, run_traffic, serve
+                            run_class_change, run_facilities, run_traffic, reindex (KPIs for old runs),
+                            serve (static + /api/whatif: spec, run, job)
 web/                        index.html, css/app.css
   js/main.js                core: load run, scenario picker, layers, info panel, player, picking
   js/scene.js               Three.js scene (sky, trees, facades, labels, cameras, focusPoint)
   js/agents.js              Crowd: normal-day trip replay (InstancedMesh)
+  js/whatif.js              What-if sheet (form from /api/whatif/spec, runs + polls) and Compare sheet
+                            (KPI table with change, verdict cards, overlaid curves); ?compare=<id> ?whatif
   js/frames.js              DensityHeat (live density grid + ground heatmap), FrameCrowd (frame replay,
                             "parked" people, density colours)
   js/modes/{normal,evacuation,event,classchange,facilities,traffic}.js   per-scenario UI (setup(ctx) ->
@@ -78,8 +84,11 @@ uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e . pyt
 .venv/bin/python scripts/run_class_change.py --period 3 [--offset "Main Block=5"]       (~30 s)
 .venv/bin/python scripts/run_facilities.py [--source normal_day_exam] [--counters "TFC=3"]
 .venv/bin/python scripts/run_traffic.py [--extra-shuttles 5] [--vph 300] [--gate-check 8] [--no-walkers]  (~4 min)
-.venv/bin/python scripts/serve.py               # viewer at http://localhost:8000/web/
+.venv/bin/python scripts/run_class_change.py --whatif '{"rain": true, "exit_delta": {"Main Block": 1}}'  (any run_*)
+.venv/bin/python scripts/reindex.py             # recompute KPIs in output/runs/index.json (no re-simulation)
+.venv/bin/python scripts/serve.py               # viewer at http://localhost:8000/web/ (+ what-if API)
                                                 # URL opts: ?scenario=<run id> &t=12:05|<sec> &view=top &play
+                                                #           &compare=<before run id> &whatif
 .venv/bin/python -m pytest -q
 ```
 
@@ -91,7 +100,7 @@ uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e . pyt
 - [x] 5. Event/fest crowd + density danger flags
 - [x] 6. Class-change, canteen, library scenarios (+ exam season, department offsets, corridor estimate)
 - [x] 7. SUMO bus/parking/gate traffic + pedestrian coupling
-- [ ] 8. What-if control panel + before/after comparison
+- [x] 8. What-if control panel + before/after comparison
 - [ ] 9. Optimizer (AI feature A)
 - [ ] 10. Natural-language control (AI feature B) + live streaming
 - [ ] 11. Tests, README, validation vs benchmarks, calibration data list
@@ -179,6 +188,27 @@ Stage 4 (JuPedSim) will need per-frame trajectories instead -> add a second, fra
   105 min. EVENING 3,036 vehicles; buses leave 6 min late avg, riders wait 10 min at the bay (most
   arrive early for their timetabled bus); exit gate queue time 2:05; 49 riders whose bus never reached
   the bay in the window are reported as not_delivered. Crossing waits ~4 min both periods.
+
+## What-if + compare (Stage 8)
+- Spec controls: population, time of day, sim speed (= player bar), canteen capacity, close a gate / road /
+  stairwell, add an exit, stagger class timings, rain, extra shuttle buses. Mapping (whatif.SCENARIOS):
+  normal day: rain, offsets, closed_gates · evacuation: trigger/time/agents, rain, exit_delta ·
+  event: venue/attendance/start, rain, closed_gates · class change: period/agents, rain, offsets, exit_delta ·
+  facilities: rain, offsets, counters, seats, closed_gates · traffic: extra_shuttles, no_campus_parking
+  ("close a road": the campus road to cars -> Parking 1 unusable), gate_check, vph, footbridge.
+- Every run_* script takes --whatif JSON -> whatif.apply(a) (copy; a["whatif"] kept) + whatif.load_campus(a)
+  (closed gates removed from points, dropped from gate_share/arrival_share). PLAN_KEYS (rain, offsets,
+  closed_gates, extra_shuttles) re-plan the normal day in-process with the same seed. Old flags (--offset,
+  --counters, --vph, ...) are shorthands for what-if keys.
+- Rain (assumptions `rain`, ASSUMPTION): walking speed x1.1; 0.3 of the lawn probability moves to indoor
+  choices (free period, lunch, linger). exit_delta: building_doors count + delta, min 1.
+- Run id = baseline id, or <baseline>-wi-<sha1(whatif)[:6]>; index entry {id, scenario, label (+ "what-if: ..."),
+  args, kpis, curve, whatif, base}. Compare only reads index.json (no replays). Corridor estimate KPI is
+  better: "none" (info only, never a verdict).
+- serve.py runs one job at a time (subprocess, argument list, no shell); run id from the script's "wrote" line.
+- Checked: facilities Reva 10 / TFC 3 counters -> avg canteen queue 10:03 -> 9:40. Class change rain + Main Block
+  +1 exit -> late 209 -> 204, crowding-late 89 -> 68, peak walking 948 -> 791. Evacuation 1500 Main Block +1
+  exit -> all safe 9:46 -> 9:13, worst door wait 3:12 -> 2:27 (but all out of buildings +0:23: doors reassigned).
 
 ## Notes / gotchas
 - SUMO flows: don't combine `end` + `number` with `period`.
