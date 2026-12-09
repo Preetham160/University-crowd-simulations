@@ -8,6 +8,9 @@ output/*
 # SUMO net is rebuilt by scripts/build_campus.py
 data/sumo/
 
-# secrets (Stage 10 AI key) — never commit
+# secrets (Stage 10 AI key) — never commit any .env file
+.env
+.env.*
 *.env
-.env.example
+# the empty template (no key) stays in git: README says cp .env.example .env
+!.env.example
