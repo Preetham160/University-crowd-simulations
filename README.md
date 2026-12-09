@@ -142,6 +142,7 @@ scripts/                    run_*, serve, smoke_test, build_campus, …
 web/                        viewer (index.html, css/, js/ — no build step)
 tests/                      pytest
 docs/                       validation, calibration checklist, screenshots
+data/calibration.yaml       measured values that replace assumptions (empty until you add some)
 ```
 
 Coordinates are local metres around the campus centre (x = east, y = north). Developer notes for every stage are in [CLAUDE.md](CLAUDE.md).
@@ -164,6 +165,23 @@ Coordinates are local metres around the campus centre (x = east, y = north). Dev
 - **Not predictions:**
   - The model has **not been calibrated** against real REVA observations.
   - [docs/validation.md](docs/validation.md) compares the engine against published research. That checks plausibility, not accuracy for REVA.
+
+## Calibrating with real REVA data
+
+Right now **0 of 147 assumed inputs are measured**, and the viewer says so next to "Numbers are assumed until calibrated".
+[docs/calibration_checklist.md](docs/calibration_checklist.md) lists what to collect (counts and averages only, no
+personal data), how to collect it, which setting it replaces and which results it changes. Measured values go into
+`data/calibration.yaml`, by hand or from a CSV, with no code changes:
+
+```bash
+.venv/bin/python scripts/import_calibration.py my_counts.csv --dry-run   # check every row first
+.venv/bin/python scripts/import_calibration.py my_counts.csv             # then write data/calibration.yaml
+.venv/bin/python scripts/import_calibration.py --status                  # how many inputs are measured
+```
+
+[docs/validation.md](docs/validation.md) compares the engine with published research. Walking speeds match, but
+crowds move too slowly through doors and dense spots, so evacuation times are pessimistic. Re-run the
+`scripts/validate_*.py` checks after calibrating.
 
 ## Credits and licences
 

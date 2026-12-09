@@ -166,7 +166,8 @@ def run_event(campus: dict, a: dict, venue_name: str, attendance: int, start: st
                 still.append(i)
                 continue
             aid = sim.add_agent(jps.CollisionFreeSpeedModelAgentParameters(
-                journey_id=venue_journey, stage_id=venue_stage, position=spot, desired_speed=speed[i], radius=radius))
+                journey_id=venue_journey, stage_id=venue_stage, position=spot, desired_speed=speed[i], radius=radius,
+            time_gap=a["walking_speed"].get("time_gap_s", 1.0)))
             idx_of[aid] = i
         pending = still
         for g in range(len(gates)):
@@ -209,7 +210,8 @@ def run_event(campus: dict, a: dict, venue_name: str, attendance: int, start: st
         kind, j = origin[i]
         journey, stage = (gate_journey[j], gate_stage[j]) if kind == "gate" else (hostel_journey[j], hostel_stage[j])
         aid = sim.add_agent(jps.CollisionFreeSpeedModelAgentParameters(
-            journey_id=journey, stage_id=stage, position=spot_of[i], desired_speed=0.0, radius=radius))
+            journey_id=journey, stage_id=stage, position=spot_of[i], desired_speed=0.0, radius=radius,
+            time_gap=a["walking_speed"].get("time_gap_s", 1.0)))
         idx_of[aid], agent_of[i] = i, aid
     react = [rng.uniform(*cfg["egress_reaction_s"]) for _ in range(n)]
     started = [False] * n

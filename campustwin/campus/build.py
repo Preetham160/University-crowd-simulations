@@ -12,6 +12,7 @@ from shapely import affinity
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box
 from shapely.ops import unary_union
 
+from campustwin import calibration
 from campustwin.geo import LocalFrame
 
 # Road ribbon widths in metres for drawing (ASSUMPTION: typical Indian road widths).
@@ -67,7 +68,7 @@ def _guess_type(tags: dict) -> str:
 
 def build(assumptions: dict, features_file: Path, overrides_file: Path) -> dict:
     campus_cfg, bcfg = assumptions["campus"], assumptions["buildings"]
-    ov = yaml.safe_load(overrides_file.read_text()) or {}
+    ov = calibration.apply(yaml.safe_load(overrides_file.read_text()) or {}, "campus_overrides")  # measured values win
     frame = LocalFrame(campus_cfg["center_lat"], campus_cfg["center_lon"])
     elements = json.loads(features_file.read_text())["elements"]
 

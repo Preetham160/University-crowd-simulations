@@ -17,7 +17,7 @@ import threading
 import time
 from pathlib import Path
 
-from campustwin import whatif
+from campustwin import calibration, whatif
 from campustwin.config import ROOT
 
 CACHE = whatif.RUNS / "cache.json"
@@ -30,7 +30,8 @@ def request(scenario: str, args: dict | None = None, wi: dict | None = None, mod
     _, flags, controls, _ = whatif.SCENARIOS[scenario]
     return {"scenario": scenario, "args": {k: v for k, v in (args or {}).items() if k in flags and v not in (None, "")},
             "whatif": {k: v for k, v in whatif.parse(json.dumps(wi or {})).items() if k in controls},
-            "mode": mode if scenario in whatif.PREVIEW else "full", "seed": seed, "frames": frames}
+            "mode": mode if scenario in whatif.PREVIEW else "full", "seed": seed, "frames": frames,
+            **({"measured": fp} if (fp := calibration.fingerprint()) else {})}   # new measurements -> new runs
 
 
 def key(req: dict) -> str:

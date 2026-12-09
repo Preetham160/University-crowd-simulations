@@ -169,6 +169,14 @@ function setTime(t) {
 const setPlaying = (on) => { playing = on; document.body.classList.toggle("playing", on); };
 $("#btn-play").onclick = () => { if (T >= D1) setTime(D0); setPlaying(!playing); };
 scrub.oninput = () => setTime(+scrub.value);
+// Calibration status (server only): "· 0 of 163 inputs measured" next to the notice; the notice always stays.
+fetch("/api/calibration").then((r) => (r.ok ? r.json() : null)).then((c) => {
+  if (!c) return;
+  $("#calib").textContent = ` · ${c.measured} of ${c.inputs} inputs measured`;
+  $("#notice").title = c.measured ? `Measured: ${c.keys.join(", ")}. Everything else is still an assumption.`
+    : "Every input is an assumption. See docs/calibration_checklist.md for what to measure.";
+}).catch(() => {});
+
 addEventListener("keydown", (e) => {
   // Space = play / pause, except while typing (text boxes, text areas, menus, buttons) or with a sheet open
   const typing = ["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(e.target.tagName) || e.target.isContentEditable;

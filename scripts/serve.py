@@ -22,8 +22,10 @@ import threading
 import time
 from urllib.parse import parse_qs, urlparse
 
-from campustwin import nlp, optimize as opt, runner, websocket as ws, whatif
-from campustwin.config import ROOT, load_assumptions
+import yaml
+
+from campustwin import calibration, nlp, optimize as opt, runner, websocket as ws, whatif
+from campustwin.config import ASSUMPTIONS_FILE, ROOT, load_assumptions
 
 A = load_assumptions()
 QUEUE = runner.Queue(A["runs"]["ui_parallel"])     # viewer runs: one at a time by default (queued)
@@ -100,6 +102,9 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self.send_json(whatif.spec(load_assumptions()))
         if p == "/api/runs":
             return self.send_json([view(j) for j in QUEUE.jobs])
+        if p == "/api/calibration":                  # how many assumed numbers are replaced by measurements
+            return self.send_json({**calibration.status(yaml.safe_load(ASSUMPTIONS_FILE.read_text())),
+                                   "keys": [e["key"] for e in calibration.entries()]})
         if p == "/api/optimize":
             return self.send_json({k: v for k, v in OPT.items() if k != "cancel"})
         if p == "/ws/live":

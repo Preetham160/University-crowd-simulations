@@ -41,6 +41,10 @@ walking_speed:
   sd: 0.26
   min: 0.6
   max: 2.0
+  # ASSUMPTION: gap (s) each person keeps to the one in front in the crowd engine (JuPedSim default 1.0).
+  # It sets how many people pass a door or gate: 1.0 -> ~0.9 people/(m s), 0.5 -> ~1.4, experiments 1.6-2.0
+  # (docs/validation.md §2). Calibrate from REVA door counts before changing it.
+  time_gap_s: 1.0
   # ASSUMPTION: evacuation urgency multiplier on free speed.
   evacuation_factor: 1.2
 
@@ -144,6 +148,9 @@ evacuation:
   stair_time_per_storey_s: 16    # ASSUMPTION: ~9 m along a stair flight at ~0.6 m/s (SFPE stair speeds 0.5–0.8 m/s)
   exit_width_m: 1.8              # ASSUMPTION: clear width of each external exit door
   exits_per_100m_perimeter: 1    # ASSUMPTION: 1 exit per 100 m of facade, min 1, max 4
+  # Per building (name -> value), empty until counted/measured on site (data/calibration.yaml):
+  exits_by_building: {}          # number of external exits; otherwise estimated from the facade length
+  exit_width_by_building: {}     # clear exit width (m); otherwise exit_width_m
   specific_flow_p_per_m_s: 1.3   # SFPE Handbook: max specific flow through doors ≈ 1.3 persons/s per m of effective width
   # --- Outdoor movement (JuPedSim Collision Free Speed Model) ---
   agent_radius_m: 0.2            # CFSM typical value (shoulder width ~0.4 m)

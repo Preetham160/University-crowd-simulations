@@ -1,0 +1,5 @@
+# Real REVA measurements that replace assumptions (see docs/calibration_checklist.md).
+# Each entry: key (dotted path), value, source, date, optional file (assumptions | campus_overrides) and notes.
+# Counts and averages only — NEVER names, IDs, photos or anything about a single person.
+# Add entries by hand or with: .venv/bin/python scripts/import_calibration.py data/calibration_template.csv
+measured: []

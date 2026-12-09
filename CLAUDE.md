@@ -35,6 +35,10 @@ data/campus.json            GENERATED campus model used by sims + viewer (commit
 data/sumo/campus.net.xml    GENERATED SUMO network (gitignored)
 campustwin/                 python package
   config.py  geo.py         assumptions loader, OUTPUT/RUNS (CAMPUSTWIN_OUTPUT moves outputs); LocalFrame lat/lon <-> m
+  calibration.py            data/calibration.yaml (measured values, key = dotted path, file assumptions|campus_overrides)
+                            -> load_assumptions() overlay / build.py overlay; check(), status() (N of 147 measured),
+                            fingerprint() joins the run cache key only when measurements exist
+  validation/               weidmann_speed, save() for scripts/validate_*.py
   replay_io.py              read_replay / read_traj (traj.bin -> times + positions, NaN = off the map) for tests/validation
   nlp/                      Stage 10 natural-language control: schema.py (SCHEMA = single source of truth, check_raw,
                             Vocab name matching, validate -> ParsedRequest), keywords.py (offline parser), ai.py
@@ -132,7 +136,7 @@ console.anthropic.com; NOT `ANTHROPIC_API_KEY`), or export it in the shell befor
 - [x] 8. What-if control panel + before/after comparison
 - [x] 9. Optimizer (AI feature A)
 - [x] 10. Natural-language control (AI feature B) + live streaming
-- [ ] 11. Tests, README, validation vs benchmarks, calibration data list
+- [x] 11. Tests, README, validation vs benchmarks, calibration data list
 
 ## Campus facts (Stage 2)
 - Nominatim: OSM way 353766456 "REVA University, Bellahalli Main Road, Kogilu" — 13.1 ha polygon.
@@ -334,7 +338,7 @@ Stage 4 (JuPedSim) will need per-frame trajectories instead -> add a second, fra
   "preview – approximate", warns when a comparison mixes preview and full, and never overwrites full runs
   (separate id suffix -preview).
 
-## Stage 11 (in progress)
+## Stage 11
 - A: tests/test_core.py (places reachable on the walk graph, every assumptions section labelled ASSUMPTION except
   technical ones + verified `campus`, density grid known values, more people never clear faster, traj reader).
   scripts/smoke_test.py runs all 6 scenarios small with CAMPUSTWIN_OUTPUT=<temp dir> (30 s, real runs untouched).
@@ -354,6 +358,16 @@ Stage 4 (JuPedSim) will need per-frame trajectories instead -> add a second, fra
   clear times 2-2.5x the hand calculation (consistent when the achieved flow is used); also why wider doors don't help;
   (3) crowded speeds 25-55% of Weidmann above 1.5 p/m²; (4) warn 4 p/m² is lenient for moving crowds (Still: 2-4).
   NBC 2016 Part 4: only the 500 mm exit unit confirmed; travel distance / occupants per unit unverified.
+- D: docs/calibration_checklist.md (19 rows: what, how, key, affects, priority; privacy rules). data/calibration.yaml +
+  scripts/import_calibration.py (CSV key,value,file,source,date,notes; refuses unknown columns, unknown keys, text for
+  numbers, wrong list length, app-setting sections; new names only for *_by_building / campus items; list index ok:
+  assembly_points.0.center). New settable keys (defaults keep results identical): evacuation.exits_by_building,
+  evacuation.exit_width_by_building, walking_speed.time_gap_s (JuPedSim CFSM gap, all crowd sims). Viewer notice:
+  "Numbers are assumed until calibrated · 0 of 147 inputs measured" (GET /api/calibration). 147 = numeric leaves outside
+  NOT_INPUTS sections, minus TECHNICAL_KEYS (dt, recording, ...).
+- Known issues (open): door release at one spot (doors achieve ~1/3 of assumed flow; wider doors show no gain);
+  engine time gap untuned (bottleneck flow ~half of experiments); warn 4 p/m² late for moving crowds; nobody leaves
+  campus at lunch; Fast Preview up to ±25%; indoor movement and SUMO traffic unvalidated; NBC figures unverified.
 
 ## Notes / gotchas
 - SUMO flows: don't combine `end` + `number` with `period`.

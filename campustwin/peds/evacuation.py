@@ -75,7 +75,8 @@ def run_evacuation(campus: dict, replay: dict, a: dict, alarm_time: int, trigger
         ap_of[i] = k
         aid = sim.add_agent(jps.CollisionFreeSpeedModelAgentParameters(
             journey_id=ap_journey[k], stage_id=ap_stage[k], position=xy,
-            desired_speed=min(2.2, states[i].speed * speed_factor), radius=ev["agent_radius_m"]))
+            desired_speed=min(2.2, states[i].speed * speed_factor), radius=ev["agent_radius_m"],
+            time_gap=a["walking_speed"].get("time_gap_s", 1.0)))
         jps_to_idx[aid] = i
 
     clearance = 2 * ev["agent_radius_m"] + 0.1

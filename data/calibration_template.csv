@@ -1,0 +1,8 @@
+key,value,file,source,date,notes
+evacuation.exits_by_building.Main Block,,assumptions,facilities team / site walk,,number of external exit doors
+evacuation.exit_width_by_building.Main Block,,assumptions,tape measure,,narrowest clear width (m)
+evacuation.premovement_s.trigger,,assumptions,fire drill video,,"[min, max] seconds, e.g. [20, 75]"
+walking_speed.mean,,assumptions,timed walk over a 20 m stretch,,m/s average of many people
+walking_speed.sd,,assumptions,timed walk over a 20 m stretch,,m/s spread
+gates.3669882341.width_m,,campus_overrides,tape measure,,Main Gate clear opening (m)
+population.max,,assumptions,registrar headcount,,people on campus on a normal day

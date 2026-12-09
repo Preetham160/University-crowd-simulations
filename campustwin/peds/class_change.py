@@ -158,7 +158,8 @@ def run_class_change(campus: dict, replay: dict, a: dict, period: int, n_agents:
         i, depart, src, dst, purpose, v, plen = trips[t]
         stage, journey = dest_stage(dst, xy)
         aid = sim.add_agent(jps.CollisionFreeSpeedModelAgentParameters(
-            journey_id=journey, stage_id=stage, position=xy, desired_speed=v, radius=radius))
+            journey_id=journey, stage_id=stage, position=xy, desired_speed=v, radius=radius,
+            time_gap=a["walking_speed"].get("time_gap_s", 1.0)))
         jps_to_trip[aid] = t
         out_t[t] = round(T, 1)
 

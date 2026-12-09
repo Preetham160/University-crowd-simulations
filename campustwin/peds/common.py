@@ -83,6 +83,7 @@ def building_doors(b: dict, door_xy, inner: Polygon, ev: dict) -> list[tuple]:
     poly = Polygon(b["footprint"])
     ring = poly.exterior
     n = max(1, min(4, round(ring.length / 100 * ev["exits_per_100m_perimeter"])))
+    n = int(ev.get("exits_by_building", {}).get(b["name"], n))          # counted exits (calibration) win
     # what-if: exits closed (e.g. a stairwell out of use) or added; at least one exit always remains
     n = max(1, n + int(ev.get("exit_delta", {}).get(b["name"], 0)))
     start = ring.project(Point(door_xy))

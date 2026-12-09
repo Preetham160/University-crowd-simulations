@@ -11,7 +11,12 @@ OUTPUT = Path(os.environ.get("CAMPUSTWIN_OUTPUT") or ROOT / "output")
 RUNS = OUTPUT / "runs"
 
 
-def load_assumptions(path: Path = ASSUMPTIONS_FILE) -> dict:
-    """Return the assumptions file as a plain dict."""
+def load_assumptions(path: Path = ASSUMPTIONS_FILE, measured: bool = True) -> dict:
+    """The assumptions file as a plain dict, with real measurements from data/calibration.yaml laid over it
+    (measured=False: the file as written)."""
     with open(path) as f:
-        return yaml.safe_load(f)
+        a = yaml.safe_load(f)
+    if measured:
+        from campustwin import calibration
+        a = calibration.apply(a, "assumptions")
+    return a
