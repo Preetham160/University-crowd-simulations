@@ -10,13 +10,15 @@ Serves the repo root (localhost only) so the viewer can load data/ and output/ f
   POST /api/optimize           {scenario, metric, budget, seeds, filter, args} -> starts the optimizer (one at a time)
   GET  /api/optimize           its state: {state, phase, done, total, pct, result_id, error}
   POST /api/optimize/cancel    stop it (running simulations are terminated)
+  POST /api/ask                {text} -> parsed request (Stage 10; nothing runs until the user confirms)
+  POST /api/explain            {run_id, base_id} -> {text, by: ai|template}
 """
 import json
 import sys
 import http.server
 import threading
 
-from campustwin import optimize as opt, runner, whatif
+from campustwin import nlp, optimize as opt, runner, whatif
 from campustwin.config import ROOT, load_assumptions
 
 A = load_assumptions()
@@ -41,6 +43,28 @@ def run_optimizer(body: dict):
             OPT.update(state="done", phase="done", result_id=opt.save(res), pct=100)
     except Exception as e:                          # report, don't kill the server
         OPT.update(state="error", error=f"{type(e).__name__}: {e}")
+
+
+def view_run(scenario: str, args: dict) -> str | None:
+    """A run of this scenario to open in the viewer: the cached baseline for these settings, else the newest full
+    run of the scenario (used to show the edit form / optimizer on the right scenario)."""
+    rid = runner.cached(runner.request(scenario, args, {}))
+    if rid:
+        return rid
+    f = whatif.RUNS / "index.json"
+    idx = [e for e in (json.loads(f.read_text()) if f.exists() else [])
+           if e["scenario"] == scenario and not e.get("hidden") and e.get("mode", "full") == "full"]
+    return (next((e for e in reversed(idx) if not e.get("whatif")), None) or (idx[-1] if idx else {})).get("id")
+
+
+def ask(text: str) -> dict:
+    """Parse typed text; add what the viewer needs to run it. Model output is only data (see campustwin/nlp)."""
+    p = nlp.parse(text)
+    if p["scenario"]:
+        p["request"] = {"scenario": p["scenario"], "args": p["args"], "whatif": p["whatif"]}
+        p["base_ready"] = runner.cached(runner.request(p["scenario"], p["args"], {}))
+        p["view_run"] = view_run(p["scenario"], p["args"])
+    return p
 
 
 def view(job):
@@ -80,6 +104,17 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         p = self.path.split("?")[0].rstrip("/")
+        if p in ("/api/ask", "/api/explain"):
+            try:
+                body = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 20000)))
+                if p == "/api/ask":
+                    return self.send_json(ask(str(body.get("text", ""))))
+                run, base = runner.index_entry(str(body.get("run_id"))), runner.index_entry(str(body.get("base_id")))
+                if not run:
+                    return self.send_json({"error": "no such run"}, 404)
+                return self.send_json(nlp.explain(run, base))
+            except Exception as e:                  # never echo internals; the type is enough to debug
+                return self.send_json({"error": f"could not read the request ({type(e).__name__})"}, 400)
         if p == "/api/optimize/cancel":
             OPT["cancel"] = True
             return self.send_json({"cancelled": OPT["state"] == "running"})

@@ -341,3 +341,23 @@ optimizer:
     class_change: {period: 3, agents: 5000}
     facilities: {agents: 5000, source: "normal_day"}
     traffic: {agents: 5000}
+
+# ---------------------------------------------------------------- Stage 10: natural-language control
+nlp:
+  # AI parser (optional). Key: env var CAMPUSTWIN_ANTHROPIC_KEY (or .env); model: env var CAMPUSTWIN_MODEL.
+  default_model: claude-opus-5-5   # used when CAMPUSTWIN_MODEL is not set (claude-haiku-5-5 is much cheaper)
+  max_tokens: 1500          # cap per parse call (structured JSON is ~300 tokens; low effort)
+  explain_max_tokens: 600   # cap per explanation call
+  daily_call_cap: 50        # AI calls per day (parse + explain); after that the keyword parser / templates are used
+  timeout_s: 30
+  max_text_chars: 500
+  # allowed ranges for typed requests (ASSUMPTION; what the simulations are set up for)
+  ranges:
+    agents: [200, 5000]
+    attendance: [100, 12000]
+    time_min: [420, 1260]       # 07:00 - 21:00
+    exit_change: [-3, 3]
+    offset_min: [0, 30]
+    counters: [1, 20]
+    seats: [10, 1500]
+    extra_shuttles: [1, 20]

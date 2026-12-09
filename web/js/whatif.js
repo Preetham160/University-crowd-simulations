@@ -1,4 +1,5 @@
-// Stage 8: what-if control panel + before/after comparison.
+// Stage 8: what-if control panel + before/after comparison. Stage 9: optimizer sheet. Stage 10: "Ask" sheet
+// (typed request -> /api/ask -> confirm card -> run / optimizer -> plain explanation from /api/explain).
 //  - What-if sheet: change the current run's settings (population, time, rain, timings, canteen capacity,
 //    closed gates, exits, shuttles ...) and run a new simulation through scripts/serve.py's /api/whatif.
 //  - Compare sheet: headline KPIs of two runs side by side (from output/runs/index.json) with the change,
@@ -154,8 +155,11 @@ export function setupWhatIf({ runs, runId, replay, params }) {
     }
     const sc = spec.scenarios[scenario], O = spec.options;
     const jobs = await fetch("/api/runs").then((r) => r.json()).catch(() => []);
-    const base = { ...(me.args ?? {}) };
-    const wi0 = JSON.parse(JSON.stringify(me.whatif ?? {}));     // start from this run's what-if (if any)
+    let pre = null;                                              // filled in from the Ask sheet ("Edit")
+    try { pre = JSON.parse(params.get("prefill") ?? "null"); } catch { pre = null; }
+    if (pre?.scenario !== scenario) pre = null;
+    const base = { ...(me.args ?? {}), ...(pre?.args ?? {}) };
+    const wi0 = JSON.parse(JSON.stringify(pre?.whatif ?? me.whatif ?? {}));     // start from this run's what-if (if any)
     const num = (id, label, v, attrs = "", hint = "") => `<label class="fld"><span>${label}</span>
       <input id="${id}" type="number" value="${v ?? ""}" ${attrs}/>${hint ? `<em>${hint}</em>` : ""}</label>`;
     const sel = (id, label, options, v) => `<label class="fld"><span>${label}</span><select id="${id}">${options
@@ -375,6 +379,11 @@ export function setupWhatIf({ runs, runId, replay, params }) {
         <button class="btn" id="op-run">Find the best change</button></div>
       <div class="job" id="op-job"></div><div id="op-res"></div>`, true);
     let filter = "all";
+    if (params.get("metric") && metrics.some(([m]) => m === params.get("metric"))) $("#op-metric").value = params.get("metric");
+    if (params.get("filter")) {
+      filter = params.get("filter");
+      body.querySelectorAll("#op-filter .pill").forEach((x) => x.classList.toggle("on", x.dataset.f === filter));
+    }
     body.querySelectorAll("#op-filter .pill").forEach((b) => (b.onclick = () => {
       body.querySelectorAll("#op-filter .pill").forEach((x) => x.classList.toggle("on", x === b));
       filter = b.dataset.f;
@@ -446,10 +455,111 @@ export function setupWhatIf({ runs, runId, replay, params }) {
     }
   }
 
+  // -------------------------------------------------------------- Ask in your own words (Stage 10)
+  const EXAMPLES = ["What if the main gate is blocked during lunch?", "Stagger SV Block by 10 minutes and make it rain",
+    "Evacuate Main Block at 11:30 with 3000 people", "Find the best way to cut canteen queues without building anything"];
+  let lastText = "";
+  function askSheet() {
+    open(`<h3>Ask in your own words</h3>
+      <p class="lead">Describe a situation or a change. The app turns it into simulation settings and shows them to you
+        first — nothing runs until you press <b>Run</b>.</p>
+      <div class="askbox"><textarea id="ask-text" rows="2" maxlength="500" placeholder="e.g. evacuate Main Block at 11:30 with 3000 people">${esc(lastText)}</textarea>
+        <button class="btn" id="ask-go">Understand</button></div>
+      <div class="chips" id="ask-ex">${EXAMPLES.map((e) => `<button class="pill keep">${esc(e)}</button>`).join("")}</div>
+      <div id="ask-out"></div>`);
+    const ta = $("#ask-text");
+    ta.focus();
+    body.querySelectorAll("#ask-ex .pill").forEach((b) => (b.onclick = () => { ta.value = b.textContent; understand(); }));
+    ta.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); understand(); } };
+    $("#ask-go").onclick = understand;
+    if (params.get("ask") && !lastText) { ta.value = params.get("ask"); understand(); }     // ?ask=<text>
+
+    async function understand() {
+      lastText = ta.value.trim();
+      if (!lastText) return;
+      $("#ask-out").innerHTML = `<div class="phase"><span class="spin"></span> Reading your request…</div>`;
+      const r = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: lastText }) }).catch(() => null);
+      if (!r) return ($("#ask-out").innerHTML = `<div class="err">This needs the local server: <span class="mono">.venv/bin/python scripts/serve.py</span></div>`);
+      const P = await r.json();
+      if (!r.ok) return ($("#ask-out").innerHTML = `<div class="err">${esc(P.error)}</div>`);
+      const list = (title, xs, cls = "") => xs.length ? `<div class="asklist ${cls}"><b>${title}</b><ul>${xs.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "";
+      $("#ask-out").innerHTML = `<div class="askcard ${P.route}">
+          <div class="k"><span class="tagm ${P.parser === "ai" ? "real" : "noise"}">${P.parser === "ai" ? "AI" : "keyword"}</span>
+            ${P.parser_note ? `<span class="muted">${esc(P.parser_note)}</span>` : ""}</div>
+          ${P.summary.length ? `<b class="ttl">${esc(P.summary[0])}</b>${P.summary.slice(1).map((l) => `<div>${esc(l)}</div>`).join("")}` : ""}
+          ${list("I assumed", P.assumed)}
+          ${list("Please note", P.notes, "warn")}
+          ${P.questions.map((q) => `<div class="askq"><b>${esc(q.text)}</b>${q.options.length ? `<div class="chips">${q.options.map((o) =>
+            `<button class="pill keep" data-o="${esc(o)}">${esc(o)}</button>`).join("")}</div>` : ""}</div>`).join("")}
+          ${P.route === "ask" ? `<p class="muted">Change your text above and press Understand again.</p>` : `<div class="actions">
+            <button class="btn ghost" id="ask-edit">Edit</button><button class="btn" id="ask-run">${P.route === "optimise" ? "Find the best change" : "Run"}</button></div>`}
+        </div><div class="job" id="ask-job"></div>`;
+      body.querySelectorAll(".askq .pill").forEach((b) => (b.onclick = () => { ta.value = `${ta.value.trim()} (${b.dataset.o})`; ta.focus(); }));
+      if (P.route === "ask") return;
+      const R = P.request;
+      $("#ask-edit").onclick = () => {
+        if (!P.view_run) return ($("#ask-job").innerHTML = `<div class="err">No ${esc(SCN[R.scenario])} run to edit yet — press Run instead.</div>`);
+        location.search = P.route === "optimise"
+          ? `?scenario=${P.view_run}&optimize&metric=${P.optimise.metric}&filter=${P.optimise.filter}`
+          : `?scenario=${P.view_run}&whatif&prefill=${encodeURIComponent(JSON.stringify(R))}`;
+      };
+      $("#ask-run").onclick = () => (P.route === "optimise" ? runOptimise(P) : runWhatIf(P));
+    }
+  }
+
+  const postRun = (req) => fetch("/api/runs", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(req) }).then(async (r) => ({ ok: r.ok, j: await r.json() }));
+
+  async function runOptimise(P) {
+    const O = (spec = spec ?? await fetch("/api/whatif/spec").then((r) => r.json())).optimizer;
+    const r = await fetch("/api/optimize", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ scenario: P.scenario, metric: P.optimise.metric, budget: O.budget, seeds: O.seeds,
+        filter: P.optimise.filter, args: P.args }) });
+    const j = await r.json();
+    if (!r.ok) return ($("#ask-job").innerHTML = `<div class="err">${esc(j.error)}</div>`);
+    if (P.view_run) location.search = `?scenario=${P.view_run}&optimize`;
+    else $("#ask-job").innerHTML = `<div class="ok">The search has started. Open a ${esc(SCN[P.scenario])} run and press <b>Best change</b> to follow it.</div>`;
+  }
+
+  async function runWhatIf(P) {
+    $("#ask-run").disabled = true;
+    const R = P.request;
+    let baseId = P.base_ready, baseJob = null;
+    if (!baseId && Object.keys(R.whatif).length) baseJob = (await postRun({ ...R, whatif: {}, label: `${SCN[R.scenario]} (starting point)` })).j;
+    const { ok, j } = await postRun({ ...R, label: lastText.slice(0, 80) });
+    if (!ok) return ($("#ask-job").innerHTML = `<div class="err">${esc(j.error)}</div>`);
+    const tick = async () => {
+      const s = await fetch(`/api/runs/${j.id}`).then((r) => r.json());
+      if (["queued", "running"].includes(s.state)) {
+        $("#ask-job").innerHTML = `<div class="prog"><span class="spin"></span><div class="pbar"><div style="width:${s.pct}%"></div></div>
+          <b>${s.pct}%</b><button class="btn ghost small" id="ask-cancel">Cancel</button></div>
+          <div class="phase">${esc(s.phase || "waiting for its turn")} · ${Math.round(s.seconds)} s</div>`;
+        $("#ask-cancel").onclick = () => fetch(`/api/runs/${j.id}/cancel`, { method: "POST" });
+        return setTimeout(tick, 1000);
+      }
+      if (s.state === "cancelled" || s.state === "error") {
+        $("#ask-run").disabled = false;
+        return ($("#ask-job").innerHTML = `<div class="err">${s.state === "cancelled" ? "Cancelled." : `Something went wrong: ${esc(s.error ?? "")}`}</div>`);
+      }
+      if (baseJob) baseId = (await fetch(`/api/runs/${baseJob.id}`).then((r) => r.json())).run_id ?? null;
+      const cmp = baseId && baseId !== s.run_id ? `&compare=${baseId}` : "";
+      $("#ask-job").innerHTML = `<div class="ok">${s.state === "cached" ? "Already run before — loaded instantly" : `Done in ${Math.round(s.seconds)} s`}.</div>
+        <div class="explain" id="ask-expl"><span class="spin"></span> Writing a short explanation…</div>
+        <div class="actions"><a class="btn" href="?scenario=${s.run_id}${cmp}">See the result${cmp ? " and compare" : ""}</a></div>`;
+      const E = await fetch("/api/explain", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ run_id: s.run_id, base_id: cmp ? baseId : null }) }).then((r) => r.json()).catch(() => null);
+      $("#ask-expl").innerHTML = E?.text ? `<p>${esc(E.text)}</p><div class="by">${E.by === "ai" ? "Written by AI from the run's numbers only"
+        : "Standard summary"}${E.note && E.by !== "ai" ? ` · ${esc(E.note)}` : ""}</div>` : "";
+    };
+    tick();
+  }
+
   // -------------------------------------------------------------- buttons + URL
   const bar = document.createElement("div");
   bar.className = "glass actions-bar";
-  bar.innerHTML = `<button id="btn-whatif"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>What-if</button>
+  bar.innerHTML = `<button id="btn-ask"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg>Ask</button>
+    <button id="btn-whatif"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>What-if</button>
     <button id="btn-compare"><svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Compare</button>
     <button id="btn-optimize"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6L20 9.3l-4 4 1 5.7-5-2.8-5 2.8 1-5.7-4-4 5.4-.7z"/></svg>Best change</button>`;
   document.body.append(bar);
@@ -460,10 +570,12 @@ export function setupWhatIf({ runs, runId, replay, params }) {
     document.body.append(tag);
   }
   $("#btn-whatif").onclick = whatIf;
+  $("#btn-ask").onclick = askSheet;
   $("#btn-optimize").onclick = optimizeSheet;
   const defaultBefore = () => me.base ?? sameScenario.find((r) => r.id !== runId && !r.whatif)?.id ?? sameScenario.find((r) => r.id !== runId)?.id;
   $("#btn-compare").onclick = () => compare(params.get("compare") ?? defaultBefore(), runId);
   if (params.has("compare")) compare(params.get("compare"), runId);
   else if (params.has("whatif")) whatIf();
   else if (params.has("optimize")) optimizeSheet();
+  else if (params.has("ask")) askSheet();
 }

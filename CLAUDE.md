@@ -35,6 +35,9 @@ data/campus.json            GENERATED campus model used by sims + viewer (commit
 data/sumo/campus.net.xml    GENERATED SUMO network (gitignored)
 campustwin/                 python package
   config.py  geo.py         assumptions loader; LocalFrame lat/lon <-> metres
+  nlp/                      Stage 10 natural-language control: schema.py (SCHEMA = single source of truth, check_raw,
+                            Vocab name matching, validate -> ParsedRequest), keywords.py (offline parser), ai.py
+                            (Anthropic API: key/.env, model, cache, daily cap), __init__.py (parse, explain)
   optimize.py               Stage 9 optimizer: METRICS, variants() from assumptions `optimizer`, combine(),
                             optimize() (screen -> verify -> noise verdict), save() -> output/optimizer/<id>/
   runner.py                 run manager: cache (sha1 of request -> output/runs/cache.json), Queue (parallel
@@ -61,7 +64,7 @@ scripts/                    check_install, hello_*, build_campus, run_normal_day
                             run_class_change, run_facilities, run_traffic, reindex (KPIs + cache keys for old
                             runs), profile_run (cProfile by phase), run_presets (demo presets, cached),
                             run_optimizer, serve (static + /api/whatif/spec + /api/runs [+ /<job>, /<job>/cancel]
-                            + /api/optimize [+ /cancel])
+                            + /api/optimize [+ /cancel] + /api/ask + /api/explain)
 web/                        index.html, css/app.css
   js/main.js                core: load run, scenario picker, layers, info panel, player, picking
   js/scene.js               Three.js scene (sky, trees, facades, labels, cameras, focusPoint)
@@ -101,9 +104,16 @@ uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e . pyt
     [--filter all|no_construction|free_only] [--args '{"agents": 5000}']     # -> output/optimizer/<id>/
 .venv/bin/python scripts/serve.py               # viewer at http://localhost:8000/web/ (+ what-if API)
                                                 # URL opts: ?scenario=<run id> &t=12:05|<sec> &view=top &play
-                                                #           &compare=<before run id> &whatif &optimize
+                                                #           &compare=<before run id> &whatif &optimize &ask=<text>
 .venv/bin/python -m pytest -q
 ```
+
+### AI key (optional, Stage 10)
+Without a key everything works: the "Ask" box uses the keyword parser and standard summaries.
+To use the AI parser: `cp .env.example .env` and set `CAMPUSTWIN_ANTHROPIC_KEY=<your Anthropic API key>` (from
+console.anthropic.com; NOT `ANTHROPIC_API_KEY`), or export it in the shell before `scripts/serve.py`. Optional
+`CAMPUSTWIN_MODEL` (default `nlp.default_model` in assumptions: claude-opus-5-5; claude-haiku-5-5 is much cheaper).
+`.env` is git-ignored; the key is never printed or logged. Cost caps: assumptions `nlp` (max_tokens, daily_call_cap).
 
 ## Stage checklist
 - [x] 1. Plan + CLAUDE.md + scaffold + install check (SUMO & JuPedSim hello-world pass)
@@ -265,6 +275,24 @@ Stage 4 (JuPedSim) will need per-frame trajectories instead -> add a second, fra
   (only screening winners are verified; clearly worse = "worse", not "within noise").
 - Model limit: wider doors give no gain because each door releases people at ONE spawn point outside
   (outdoor space caps the flow); fix later by spreading the spawn over the door width.
+
+## Natural-language control (Stage 10 part A)
+- "Ask" button: typed request -> POST /api/ask -> confirm card (summary, AI/keyword badge + note, "I assumed",
+  "Please note", questions with choice buttons) -> Edit (what-if form pre-filled via ?whatif&prefill=, or optimizer
+  via ?optimize&metric=&filter=) or Run (Stage 8 /api/runs + starting-point run for compare, or Stage 9
+  /api/optimize) -> POST /api/explain (template, or AI text that may only use numbers present in the run's facts;
+  otherwise the template replaces it).
+- One RAW schema (nlp/schema.py SCHEMA) for both parsers; AI uses structured output (output_config.format
+  json_schema, effort low) and its answer is re-checked by check_raw (reject -> keyword parser). validate():
+  names via aliases ("SV block", "library"), unknown names -> question with choices (never guessed), ranges from
+  assumptions `nlp.ranges` -> question, changes a scenario can't make -> note. Routes: run | optimise | ask.
+- Fallback to keyword parser: no key, daily cap reached, API error/refusal, invalid JSON/schema. Cache by text +
+  model in output/nlp/cache.json; usage per day in output/nlp/usage.json.
+- Keyword parser reads clause by clause ("add an exit to X and close a stairwell in Y during a fire in Z").
+- "Main gate blocked at lunch" parses to canteen & library with the gate closed, and says honestly that nobody
+  leaves campus at lunch in this model (little effect expected; the event "Gate blocked" preset shows one).
+- Checked: "evacuate Main Block at 11:30 with 3000 people and add an exit to Main Block" -> run + compare ->
+  "Time until everyone is safe went from 13:42 to 13:32, 1% better ... most crowded spot outside got worse".
 
 ## Run speed (Stage 8 part A)
 - Profiled by phase (cProfile can't see inside JuPedSim/SUMO C++ -> PH.lap timers; every run prints the table).

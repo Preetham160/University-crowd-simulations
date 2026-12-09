@@ -12,6 +12,7 @@ dependencies = [
   "pyyaml>=6.0",         # config/assumptions.yaml
   "numpy>=1.26",
   "pyproj>=3.6",         # lat/lon <-> SUMO net coordinates (sumolib convertLonLat2XY)
+  "anthropic>=1.0",      # optional AI parser / explanations (Stage 10); app works without a key
 ]
 
 [project.optional-dependencies]

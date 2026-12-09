@@ -380,3 +380,19 @@ table.opt .better { color: #3ddc84; font-weight: 600; } table.opt .worse { color
 .sheet.wide { width: min(1080px, calc(100vw - 40px)); }
 table.opt td:nth-child(2) { max-width: 460px; }
 .tagm.worse { background: rgba(255,92,92,.15); color: #ff7a7a; }
+/* ---------- Stage 10: Ask in your own words ---------- */
+.askbox { display: flex; gap: 10px; align-items: stretch; margin: 14px 0 10px; }
+.askbox textarea { flex: 1; resize: vertical; min-height: 52px; padding: 12px 14px; border-radius: 14px; font: inherit; font-size: 15px;
+  color: var(--text); background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.12); outline: none; }
+.askbox textarea:focus { border-color: rgba(124,156,255,.7); box-shadow: 0 0 0 3px rgba(124,156,255,.15); }
+#ask-ex .pill { font-size: 12px; }
+.askcard { margin-top: 16px; padding: 16px 18px; border-radius: 16px; border: 1px solid rgba(124,156,255,.35);
+  background: linear-gradient(135deg, rgba(124,156,255,.12), rgba(79,227,193,.04)); line-height: 1.55; }
+.askcard.ask { border-color: rgba(255,181,71,.45); background: linear-gradient(135deg, rgba(255,181,71,.12), rgba(255,181,71,.02)); }
+.askcard .k { display: flex; gap: 10px; align-items: center; font-size: 12px; margin-bottom: 8px; }
+.askcard .ttl { display: block; font-size: 18px; margin-bottom: 2px; }
+.asklist { margin-top: 10px; font-size: 13px; } .asklist ul { margin: 4px 0 0 18px; padding: 0; color: var(--muted); }
+.asklist.warn ul { color: var(--warn); }
+.askq { margin-top: 12px; } .askq .chips { margin-top: 8px; }
+.explain { margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: rgba(255,255,255,.04); line-height: 1.55; }
+.explain p { margin: 0; } .explain .by { margin-top: 6px; font-size: 11px; color: var(--faint); }

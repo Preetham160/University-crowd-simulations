@@ -7,3 +7,6 @@ output/*
 .DS_Store
 # SUMO net is rebuilt by scripts/build_campus.py
 data/sumo/
+
+# secrets (Stage 10 AI key) — never commit
+.env
