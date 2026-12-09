@@ -30,7 +30,8 @@ def fmt(v, unit):
     if v is None:
         return "–"
     if unit == "s":
-        return f"{int(v // 60)}:{int(round(v % 60)):02d}"
+        s = int(v + 0.5)                       # round halves up, like the viewer
+        return f"{s // 60}:{s % 60:02d}"
     if unit == "p/m2":
         return f"{v:.2f} people/m²"
     return f"{v:,.0f}"

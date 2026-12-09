@@ -28,16 +28,16 @@ OUT = ROOT / "output/optimizer"
 METRICS = {
     "evacuation": {"clear_time": ("t_total", "time until everyone is safe", ["exit_add", "exit_width"]),
                    "door_wait": ("door_wait", "longest wait at a door", ["exit_add", "exit_width"])},
-    "event": {"peak_density": ("worst_density", "crowding at the worst gate or path", ["gate_shift", "gate_close", "gate_width"]),
+    "event": {"peak_density": ("worst_density", "crowding at the busiest gate or path", ["gate_shift", "gate_close", "gate_width"]),
               "clear_time": ("egress_all", "time until everyone has left", ["gate_shift", "gate_close", "gate_width"])},
     "class_change": {"path_density": ("path_peak", "crowding on the busiest path", ["offsets", "exit_add", "exit_width"]),
                      "queue_time": ("door_wait_mean", "average wait at a door", ["offsets", "exit_add", "exit_width"]),
-                     "corridor_density": ("corridor", "corridor crowding (rough estimate only)",
+                     "corridor_density": ("corridor", "corridor crowding (a rough estimate, not simulated)",
                                           ["offsets", "exit_add", "exit_width"])},
-    "facilities": {"canteen_queue_time": ("canteen_wait", "average wait in the canteen line", ["counters", "offsets"]),
+    "facilities": {"canteen_queue_time": ("canteen_wait", "average wait in the canteen queue", ["counters", "offsets"]),
                    "library_queue_time": ("lib_wait", "average wait to enter the library", ["library_gates", "offsets"])},
-    "traffic": {"gate_wait": ("gate_am", "average wait at the gate (morning)", ["extra_shuttles", "gate_check"]),
-                "gate_queue": ("gate_queue_max", "longest line of vehicles at the gate (morning)", ["extra_shuttles", "gate_check"])},
+    "traffic": {"gate_wait": ("gate_am", "average wait for vehicles at the gate in the morning", ["extra_shuttles", "gate_check"]),
+                "gate_queue": ("gate_queue_max", "longest queue of vehicles at the gate in the morning", ["extra_shuttles", "gate_check"])},
 }
 FILTERS = {"all": {"free", "low", "medium", "construction"}, "no_construction": {"free", "low", "medium"},
            "free_only": {"free"}}
@@ -60,16 +60,16 @@ def variants(scenario: str, metric: str, a: dict, campus: dict, cost_filter: str
     if "offsets" in fam:
         for b in a["timetable"]["department_offset_min"]:
             for v in V["offsets"]["values"]:
-                add("offsets", f"{short(b)} starts {v} min later", {"offsets": {b: v}}, f"offset:{b}")
+                add("offsets", f"Start {short(b)} classes {v} minutes later", {"offsets": {b: v}}, f"offset:{b}")
     for b in oc["exit_candidates"] if "exit_add" in fam else []:
-        add("exit_add", f"New exit on {short(b)}", {"exit_delta": {b: V["exit_add"]["delta"]}}, f"exit:{b}")
+        add("exit_add", f"Add an exit to {short(b)}", {"exit_delta": {b: V["exit_add"]["delta"]}}, f"exit:{b}")
     for b in oc["exit_candidates"] if "exit_width" in fam else []:
         w = V["exit_width"]["width_m"]
-        add("exit_width", f"Wider doors on {short(b)} ({w:g} m)", {"exit_width": {b: w}}, f"width:{b}")
+        add("exit_width", f"Widen the doors of {short(b)} to {w:g} m", {"exit_width": {b: w}}, f"width:{b}")
     if "gate_shift" in fam:
         for g1, g2 in itertools.permutations([g["name"] for g in gates], 2):
             f = V["gate_shift"]["fraction"]
-            add("gate_shift", f"Send {int(100 * f)}% of {short(g1)} arrivals to {short(g2)}",
+            add("gate_shift", f"Send {'half' if f == 0.5 else f'{int(100 * f)}%'} of the people who use {short(g1)} to {short(g2)}",
                 {"gate_shift": [[g1, g2, f]]}, f"shift:{g1}")
     for g in gates if "gate_close" in fam else []:
         add("gate_close", f"Close {short(g['name'])}", {"closed_gates": [g["name"]]}, f"gate:{g['name']}")
@@ -78,15 +78,15 @@ def variants(scenario: str, metric: str, a: dict, campus: dict, cost_filter: str
         add("gate_width", f"Widen {short(g['name'])} to {w:g} m", {"gate_width": {g["name"]: w}}, f"gatew:{g['name']}")
     for p, n in a["facilities"]["canteen"]["counters"].items() if "counters" in fam else []:
         for k in V["counters"]["add"]:
-            add("counters", f"{p}: {k} more food counter{'s' if k > 1 else ''} ({n + k} in all)", {"counters": {p: n + k}}, f"counters:{p}")
+            add("counters", f"Add {k} food counter{'s' if k > 1 else ''} at {p} ({n + k} in total)", {"counters": {p: n + k}}, f"counters:{p}")
     if "library_gates" in fam:
         n = a["facilities"]["library"]["entry_gates"]
         for k in V["library_gates"]["add"]:
-            add("library_gates", f"Library: {k} more entry gate{'s' if k > 1 else ''} ({n + k} in all)", {"library_gates": n + k}, "libgates")
+            add("library_gates", f"Add {k} entry gate{'s' if k > 1 else ''} at the library ({n + k} in total)", {"library_gates": n + k}, "libgates")
     for v in V["extra_shuttles"]["values"] if "extra_shuttles" in fam else []:
-        add("extra_shuttles", f"{v} extra buses", {"extra_shuttles": v}, "shuttles")
+        add("extra_shuttles", f"Run {v} extra buses", {"extra_shuttles": v}, "shuttles")
     for v in V["gate_check"]["values"] if "gate_check" in fam else []:
-        add("gate_check", f"Faster security check: {v:g} s per car", {"gate_check": v}, "gatecheck")
+        add("gate_check", f"Speed up the gate security check to {v:g} seconds per car", {"gate_check": v}, "gatecheck")
     return [v for v in out if v["category"] in FILTERS[cost_filter]]
 
 
@@ -103,9 +103,29 @@ def combine(vs: list[dict]) -> dict:
                 wi[k] = val
     rank = ["free", "low", "medium", "construction"]
     worst = max(vs, key=lambda v: rank.index(v["category"]))
-    return {"name": " + ".join(v["name"] for v in vs), "wi": wi, "slot": "+".join(v["slot"] for v in vs),
-            "family": "combo", "cost": worst["cost"] if len(vs) == 1 else f"{worst['cost']} (combined)",
+    return {"name": combined_name(vs), "wi": wi, "slot": "+".join(v["slot"] for v in vs),
+            "family": "combo", "cost": worst["cost"],
             "category": worst["category"], "parts": len(vs)}
+
+
+def and_list(xs: list[str]) -> str:
+    """['a'] -> 'a'; ['a', 'b', 'c'] -> 'a, b and c'."""
+    return xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " and " + xs[-1]
+
+
+def combined_name(vs: list[dict]) -> str:
+    """'Start classes 5 minutes later in Main Block and East Block, and add 1 food counter at TFC'."""
+    by_min, parts = {}, []
+    for v in vs:
+        if v["family"] == "offsets":
+            (b, m), = v["wi"]["offsets"].items()
+            by_min.setdefault(m, []).append(b.split(" (")[0])
+        else:
+            parts.append(v["name"])
+    parts = [f"Start classes {m} minutes later in {and_list(bs)}" if len(bs) > 1 else f"Start {bs[0]} classes {m} minutes later"
+             for m, bs in by_min.items()] + parts
+    parts = [parts[0]] + [p[0].lower() + p[1:] for p in parts[1:]]
+    return parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + (", and " if len(parts) > 2 else " and ") + parts[-1]
 
 
 def rank_rows(rows: list[dict]) -> list[dict]:
@@ -217,7 +237,8 @@ def fmt(v, unit):
     if v is None:
         return "–"
     if unit == "s":
-        return f"{int(v // 60)}:{int(round(v % 60)):02d}"
+        s = int(v + 0.5)                       # round halves up, like the viewer
+        return f"{s // 60}:{s % 60:02d}"
     if unit == "p/m2":
         return f"{v:.2f} people/m²"
     return f"{v:,.0f}"
@@ -225,21 +246,24 @@ def fmt(v, unit):
 
 def sentence(r: dict, label: str, unit: str, base: float) -> str:
     """One plain-language sentence a non-expert can read."""
-    return (f"Our suggestion: {r['name']}. This should bring the {label} down from "
-            f"{fmt(base, unit)} to about {fmt(r['value'], unit)}, which is {abs(r['pct']):.0f}% better. We ran it "
-            f"{r['n_seeds']} times and it always stayed between {fmt(r['min'], unit)} and {fmt(r['max'], unit)}, "
-            f"so the gain is real. Cost: {r['cost']}.")
+    return (f"{r['name']}. This should reduce the {label} from {fmt(base, unit)} to about {fmt(r['value'], unit)}, "
+            f"which is {abs(r['pct']):.0f}% better. In {r['n_seeds']} repeat runs the result always stayed "
+            + (f"at {fmt(r['min'], unit)}" if fmt(r['min'], unit) == fmt(r['max'], unit)
+               else f"between {fmt(r['min'], unit)} and {fmt(r['max'], unit)}")
+            + ", so the improvement is real and not just chance. "
+            + f"Cost: {r['cost'][0].lower() + r['cost'][1:]}.")
 
 
 def no_rec_sentence(verified: list[dict], label: str, unit: str, noise: float) -> str:
     if not verified:
-        return (f"None of the changes we tried made the {label} better. The current setup is already the best "
+        return (f"None of the changes we tried reduced the {label}. The current setup is already the best "
                 f"of these options.")
     if all(v.get("worse") for v in verified):
-        return f"When checked carefully, every change made the {label} worse. Keep the current setup."
+        return f"When we checked them carefully, all of the best changes made the {label} worse. Keep the current setup."
     b = verified[0]
-    return (f"No clear winner. The best change ({b['name']}) gave {fmt(b['value'], unit)}, but the result already "
-            f"moves by about ±{fmt(noise, unit)} from one run to the next, so this difference is too small to trust.")
+    return (f"There is no clear winner. The best change was “{b['name'][0].lower() + b['name'][1:]}”, which gave "
+            f"{fmt(b['value'], unit)}. But the result naturally varies by about ±{fmt(noise, unit)} from one run to "
+            f"the next, so this difference is too small to trust.")
 
 
 def csv_text(res: dict) -> str:

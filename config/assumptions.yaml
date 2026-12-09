@@ -312,14 +312,14 @@ optimizer:
   random_seed: 1             # for sampling variants when the list is longer than the budget
   # cost labels: category (used by the filters) + plain text
   costs:
-    timetable: {category: free, label: "free – change the timetable"}
-    signage: {category: free, label: "free – signs and volunteers"}
-    staff: {category: low, label: "low cost – more staff or equipment"}
-    procedure: {category: low, label: "low cost – faster checks"}
-    bus: {category: medium, label: "medium cost – running more buses"}
-    construction_exit: {category: construction, label: "building work – new exit"}
-    construction_door: {category: construction, label: "building work – wider doors"}
-    construction_gate: {category: construction, label: "building work – wider gate"}
+    timetable: {category: free, label: "Free (timetable change)"}
+    signage: {category: free, label: "Free (signs and volunteers)"}
+    staff: {category: low, label: "Low cost (more staff or equipment)"}
+    procedure: {category: low, label: "Low cost (faster checks)"}
+    bus: {category: medium, label: "Medium cost (running more buses)"}
+    construction_exit: {category: construction, label: "Building work (new exit)"}
+    construction_door: {category: construction, label: "Building work (wider doors)"}
+    construction_gate: {category: construction, label: "Building work (wider gate)"}
   # which buildings may get a new exit / wider doors (academic blocks + library)
   exit_candidates: ["Main Block", "Swami Vivekananda Block", "East Block (unnamed in OSM)", "Science Block",
                     "Central Block (unnamed in OSM)", "REVA University Library"]

@@ -170,7 +170,9 @@ const setPlaying = (on) => { playing = on; document.body.classList.toggle("playi
 $("#btn-play").onclick = () => { if (T >= D1) setTime(D0); setPlaying(!playing); };
 scrub.oninput = () => setTime(+scrub.value);
 addEventListener("keydown", (e) => {
-  if (e.code === "Space" && !["INPUT", "SELECT"].includes(e.target.tagName)) { e.preventDefault(); $("#btn-play").click(); }
+  // Space = play / pause, except while typing (text boxes, text areas, menus, buttons) or with a sheet open
+  const typing = ["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(e.target.tagName) || e.target.isContentEditable;
+  if (e.code === "Space" && !typing && !document.querySelector(".sheet-wrap.open")) { e.preventDefault(); $("#btn-play").click(); }
 });
 
 const pop = $("#pop");

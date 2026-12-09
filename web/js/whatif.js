@@ -140,7 +140,7 @@ export function setupWhatIf({ runs, runId, replay, params }) {
 
   // plain names for run settings ("agents 5000" -> "5,000 people")
   const ARG = { agents: (v) => `${fmt(+v)} people`, attendance: (v) => `${fmt(+v)} attending`, period: (v) => `class period ${v}`,
-    time: (v) => `alarm at ${v}`, start: (v) => `starts ${v}`, trigger: (v) => `alarm in ${short(String(v))}`, venue: (v) => `at ${v}`,
+    time: (v) => `at ${v}`, start: (v) => `starts ${v}`, trigger: (v) => `alarm in ${short(String(v))}`, venue: (v) => `at ${v}`,
     source: (v) => (v === "normal_day_exam" ? "exam season" : "normal day") };
   const argTxt = (k, v) => (ARG[k] ? ARG[k](v) : `${k} ${v}`);
 
@@ -354,6 +354,8 @@ export function setupWhatIf({ runs, runId, replay, params }) {
 
   // -------------------------------------------------------------- optimizer (Stage 9)
   const fmtU = (v, unit) => (v == null ? "–" : unit === "s" ? mmss(v) : unit === "p/m2" ? `${v.toFixed(2)} people/m²` : fmt(Math.round(v)));
+  const fmtN = (v, unit) => (unit === "p/m2" && v != null ? v.toFixed(2) : fmtU(v, unit));     // number without the unit
+  const cap = (s) => s[0].toUpperCase() + s.slice(1);
   const CAT = { free: "free", low: "low", medium: "medium", construction: "construction" };
   async function optimizeSheet() {
     open(`<h3>Find the best change</h3><p class="lead">Loading…</p>`);
@@ -365,14 +367,15 @@ export function setupWhatIf({ runs, runId, replay, params }) {
     const args = scenario === "facilities" || !me.args ? (me.args ?? O.defaults[scenario]) : me.args;
     open(`
       <h3>Find the best change</h3>
-      <p class="lead">The computer tries many possible changes to <b>${esc(me.label.split(" · what-if")[0])}</b>
-        ${["evacuation", "event", "class_change"].includes(scenario) ? "with quick rough runs" : ""}, then re-checks the best 3 carefully, several times each.
-        It only suggests a change if it helps by more than the small random ups and downs between runs.</p>
+      <p class="lead">The computer tries many possible changes to <b>${esc(me.label.split(" · what-if")[0])}</b>${
+        ["evacuation", "event", "class_change"].includes(scenario) ? " using quick, rough runs" : ""}. It then checks the 3 best
+        changes carefully, several times each, and suggests a change only if it helps by more than the small random
+        differences between runs.</p>
       <div class="warnbox">Numbers are assumed until calibrated. <b>Recommendations are only as reliable as the assumed inputs.</b></div>
-      <section class="grp"><h4>What should get better?</h4><div class="grid">
-        <label class="fld" style="grid-column: span 2"><span>Make this lower</span><select id="op-metric">${metrics.map(([m, l]) => `<option value="${m}">${esc(l)}</option>`).join("")}</select></label>
+      <section class="grp"><h4>Goal</h4><div class="grid">
+        <label class="fld" style="grid-column: span 2"><span>What should be reduced?</span><select id="op-metric">${metrics.map(([m, l]) => `<option value="${m}">${esc(cap(l))}</option>`).join("")}</select></label>
         <label class="fld"><span>How many changes to try</span><input id="op-budget" type="number" min="5" max="200" value="${O.budget}"/></label>
-        <label class="fld"><span>Re-checks for each top change</span><input id="op-seeds" type="number" min="2" max="5" value="${O.seeds}"/></label>
+        <label class="fld"><span>Repeat runs for each of the best changes</span><input id="op-seeds" type="number" min="2" max="5" value="${O.seeds}"/></label>
       </div>
       <div class="chips" id="op-filter" style="margin-top:12px">${O.filters.map(([k, l], i) =>
         `<button class="pill keep ${i ? "" : "on"}" data-f="${k}">${l}</button>`).join("")}</div></section>
@@ -429,22 +432,25 @@ export function setupWhatIf({ runs, runId, replay, params }) {
       const pct = (r) => r.pct == null ? "–" : `<span class="${r.pct < 0 ? "better" : r.pct > 0 ? "worse" : ""}">${r.pct > 0 ? "+" : ""}${r.pct.toFixed(1)}%</span>`;
       $("#op-res").innerHTML = `
         ${rec ? `<div class="recbox"><div class="k">Our suggestion · ${esc(rec.cost)}</div><b>${esc(rec.name)}</b>
-            <div class="big">${fmtU(b.full_mean, u)} → ${fmtU(rec.value, u)} <small>${Math.abs(rec.pct).toFixed(0)}% better · stayed between ${fmtU(rec.min, u)} and ${fmtU(rec.max, u)} in ${rec.n_seeds} runs</small></div>
-            <p>${esc(rec.sentence)}</p></div>`
+            <div class="big">${fmtU(b.full_mean, u)} → ${fmtU(rec.value, u)} <small>${Math.abs(rec.pct).toFixed(0)}% better · ${fmtU(rec.min, u) === fmtU(rec.max, u) ? `${fmtU(rec.min, u)}` : `between ${fmtU(rec.min, u)} and ${fmtU(rec.max, u)}`} in all ${rec.n_seeds} repeat runs</small></div>
+            <p>${esc(rec.sentence.startsWith(rec.name + ". ") ? rec.sentence.slice(rec.name.length + 2) : rec.sentence)}</p></div>`
           : `<div class="recbox none"><div class="k">No clear winner</div><p>${esc(R.no_recommendation)}</p></div>`}
-        <div class="oneline" style="font-size:12px;color:var(--muted)">Goal: lower <b>${esc(R.metric_label)}</b> · tried ${R.runs_screening} ${R.screen_mode === "preview" ? "quick rough" : ""} runs${R.sampled ? " (a random pick, to stay within the limit)" : ""}
-          + ${R.runs_verification} careful re-runs · today: ${fmtU(b.full_mean, u)} (${fmtU(b.full_min, u)}–${fmtU(b.full_max, u)};
-          it moves about ±${fmtU(b.noise_std, u)} between runs by chance) · took ${Math.round(R.seconds)} s</div>
+        <div class="oneline" style="font-size:12px;color:var(--muted)">These results are for <b>${esc(Object.entries(R.args).map(([k, v]) => argTxt(k, v)).join(" · "))}</b>.
+          Goal: reduce the <b>${esc(R.metric_label)}</b>. We tried ${R.runs_screening} changes${R.screen_mode === "preview" ? " using quick, rough runs" : ""}${
+          R.sampled ? " (picked at random to stay within the limit)" : ""} and then ran the best ones ${R.runs_verification} more times in full.
+          Today the result is ${fmtU(b.full_mean, u)} (${fmtU(b.full_min, u) === fmtU(b.full_max, u) ? `the same in all ${R.seeds} runs`
+          : `between ${fmtU(b.full_min, u)} and ${fmtU(b.full_max, u)}; it varies by about ±${fmtU(b.noise_std, u)} from run to run by chance`}).
+          This took ${Math.max(1, Math.round(R.seconds))} second${Math.round(R.seconds) > 1 ? "s" : ""}.</div>
         <div class="chips" id="op-view" style="margin:12px 0 4px"><span class="muted" style="font-size:11px">Show:</span>
           <button class="pill keep on" data-v="all">Any change</button><button class="pill keep" data-v="no_construction">No building work</button>
           <button class="pill keep" data-v="free">Free changes only</button></div>
-        <table class="kpis opt"><thead><tr><th>#</th><th>Change</th><th>${esc(R.metric_label)}</th><th>vs today</th><th>Cost</th><th>How sure</th></tr></thead>
+        <table class="kpis opt"><thead><tr><th>#</th><th>What to change</th><th>Result</th><th>Compared with today</th><th>Cost</th><th>How sure</th></tr></thead>
           <tbody>${rows.map((r, i) => `<tr data-cat="${r.category}"><td>${i + 1}</td>
-            <td>${esc(r.name)}${r.full ? ` <small>(${fmtU(r.min, u)}–${fmtU(r.max, u)})</small>` : ""}</td>
+            <td>${esc(r.name)}${r.full && fmtN(r.min, u) !== fmtN(r.max, u) ? ` <small>(range ${fmtN(r.min, u)} to ${fmtN(r.max, u)})</small>` : ""}</td>
             <td>${fmtU(r.value, u)}</td><td>${pct(r)}</td><td><span class="cost ${CAT[r.category]}">${esc(r.cost)}</span></td><td>${verdict(r)}</td></tr>`).join("")}</tbody></table>
         <div class="actions">
           <a class="btn ghost" href="../output/optimizer/${id}/table.csv" download="${id}.csv">Export CSV</a>
-          ${rec && rec.run_id && b.run_id ? `<a class="btn" href="?scenario=${rec.run_id}&compare=${b.run_id}">Compare today vs suggestion</a>` : ""}</div>`;
+          ${rec && rec.run_id && b.run_id ? `<a class="btn" href="?scenario=${rec.run_id}&compare=${b.run_id}">Compare today with the suggestion</a>` : ""}</div>`;
       body.querySelectorAll("#op-view .pill").forEach((btn) => (btn.onclick = () => {
         body.querySelectorAll("#op-view .pill").forEach((x) => x.classList.toggle("on", x === btn));
         const v = btn.dataset.v;
