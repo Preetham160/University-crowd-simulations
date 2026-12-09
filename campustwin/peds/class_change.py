@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 
 import jupedsim as jps
 import numpy as np
-from shapely.geometry import Point, Polygon
+from shapely.geometry import Point
 
 from campustwin.agents.population import CLASS, PURPOSES, WORK, hm
 from campustwin.agents.state import states_at

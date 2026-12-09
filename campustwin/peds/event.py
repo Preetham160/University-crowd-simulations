@@ -150,7 +150,7 @@ def run_event(campus: dict, a: dict, venue_name: str, attendance: int, start: st
     venue_stage = sim.add_exit_stage(venue.buffer(-1.0) if venue.buffer(-1.0).area > 50 else venue)
     venue_journey = sim.add_journey(jps.JourneyDescription([venue_stage]))
     idx_of, in_venue_at = {}, [None] * n
-    next_spot, pending, k = 0, [], 0
+    pending, k = [], 0
     max_gate_queue = [0] * len(gates)
     rec_in = max(1, round(cfg["ingress_record_every_s"] / ev["dt_s"]))
     step = 0

@@ -10,11 +10,11 @@ import hashlib
 import json
 import os
 
-from campustwin.config import ROOT
+from campustwin.config import ROOT, OUTPUT
 from campustwin.nlp.schema import SCHEMA, check_raw, short
 
 ENV_FILE = ROOT / ".env"
-STORE = ROOT / "output/nlp"           # cache.json (answers by input text), usage.json (calls per day)
+STORE = OUTPUT / "nlp"           # cache.json (answers by input text), usage.json (calls per day)
 KEY_VAR, MODEL_VAR = "CAMPUSTWIN_ANTHROPIC_KEY", "CAMPUSTWIN_MODEL"
 
 

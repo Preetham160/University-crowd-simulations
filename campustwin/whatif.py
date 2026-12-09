@@ -14,9 +14,8 @@ import fcntl
 import hashlib
 import json
 
-from campustwin.config import ROOT
+from campustwin.config import ROOT, RUNS
 
-RUNS = ROOT / "output/runs"
 # what-if keys that change the normal-day plan (so scenarios built on it must re-plan in-process)
 PLAN_KEYS = {"rain", "offsets", "closed_gates", "extra_shuttles"}
 

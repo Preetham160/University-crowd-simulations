@@ -4,13 +4,12 @@ campus.json is the single campus description used by every simulator and the vie
 All coordinates are local metres (see campustwin/geo.py).
 """
 import json
-import math
 from datetime import date
 from pathlib import Path
 
 import yaml
 from shapely import affinity
-from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box, mapping
+from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box
 from shapely.ops import unary_union
 
 from campustwin.geo import LocalFrame

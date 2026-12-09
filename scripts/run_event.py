@@ -6,7 +6,7 @@ Writes output/runs/<run>/replay.json + traj.bin and adds the run to output/runs/
 import argparse
 import json
 
-from campustwin.config import ROOT, load_assumptions
+from campustwin.config import load_assumptions, RUNS
 from campustwin.peds.event import run_event
 from campustwin import whatif
 from campustwin.timing import PH
@@ -33,7 +33,7 @@ PH.lap("metrics + result assembly")
 
 base_id = f"event-{args.venue.lower().replace(' ', '-')}-{args.attendance}-{args.start.replace(':', '')}"
 run_id = whatif.run_id(base_id, wi, args.mode, args.seed, 5)
-out = ROOT / "output/runs" / run_id
+out = RUNS / run_id
 out.mkdir(parents=True, exist_ok=True)
 frames = r.pop("frames")
 if not args.no_frames:

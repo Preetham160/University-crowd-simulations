@@ -8,7 +8,7 @@ import json
 import re
 
 from campustwin.agents.population import hm
-from campustwin.config import ROOT, load_assumptions
+from campustwin.config import ROOT, load_assumptions, RUNS
 from campustwin.peds.evacuation import run_evacuation
 from campustwin.scenarios import normal_day
 from campustwin import whatif
@@ -45,7 +45,7 @@ PH.lap("metrics + result assembly")
 
 base_id = f"evac-{re.sub(r'[^a-z0-9]+', '-', trigger['name'].lower()).strip('-')}-{args.time.replace(':', '')}-{n}"
 run_id = whatif.run_id(base_id, wi, args.mode, args.seed, 3)
-out = ROOT / "output/runs" / run_id
+out = RUNS / run_id
 out.mkdir(parents=True, exist_ok=True)
 frames = r.pop("frames")
 if not args.no_frames:

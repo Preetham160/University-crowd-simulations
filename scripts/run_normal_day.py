@@ -5,11 +5,10 @@ Writes output/runs/normal_day/replay.json (viewer population slider shows the fi
 and lists it in the viewer's scenario picker.
 """
 import argparse
-import json
 import time
 from collections import Counter
 
-from campustwin.config import ROOT
+from campustwin.config import RUNS
 from campustwin.config import load_assumptions
 from campustwin.scenarios.normal_day import run, write
 from campustwin import whatif
@@ -28,7 +27,7 @@ r = run(args.agents, args.seed, a=whatif.apply(load_assumptions(), wi), exam=arg
 r["meta"]["whatif"] = wi
 base_id = "normal_day_exam" if r["meta"]["exam_season"] else "normal_day"
 run_id = whatif.run_id(base_id, wi, args.mode, args.seed, 7)
-out = write(r, ROOT / "output/runs" / run_id)
+out = write(r, RUNS / run_id)
 whatif.register(run_id, "normal_day", "Normal day" + (" · exam season" if r["meta"]["exam_season"] else ""), r,
                 {"agents": r["meta"]["agents"], "exam": r["meta"]["exam_season"]}, wi, base_id,
                 mode=args.mode, seed=args.seed, hidden=args.no_frames)

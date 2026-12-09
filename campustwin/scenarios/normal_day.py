@@ -9,7 +9,7 @@ from pathlib import Path
 
 from campustwin.agents.population import PURPOSES, DayPlanner
 from campustwin.campus.walkgraph import WalkGraph, all_paths, build_places
-from campustwin.config import ROOT, load_assumptions
+from campustwin.config import ROOT, load_assumptions, RUNS
 from campustwin.geo import LocalFrame
 from campustwin.whatif import load_campus
 
@@ -72,7 +72,7 @@ def run(n_agents: int | None = None, seed: int = 7, a: dict | None = None, exam:
     }
 
 
-def write(replay: dict, out_dir: Path = ROOT / "output" / "runs" / "normal_day") -> Path:
+def write(replay: dict, out_dir: Path = RUNS / "normal_day") -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
     out = out_dir / "replay.json"
     out.write_text(json.dumps(replay, separators=(",", ":")))

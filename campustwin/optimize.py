@@ -20,9 +20,9 @@ import statistics
 import time
 
 from campustwin import runner, whatif
-from campustwin.config import ROOT
+from campustwin.config import OUTPUT
 
-OUT = ROOT / "output/optimizer"
+OUT = OUTPUT / "optimizer"
 
 # metric id -> (KPI key in metrics/compare.py, label, which variant families apply). Lower is better for all.
 METRICS = {

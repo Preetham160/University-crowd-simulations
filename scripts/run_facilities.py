@@ -7,7 +7,7 @@ Writes output/runs/<run>/replay.json and adds the run to output/runs/index.json.
 import argparse
 import json
 
-from campustwin.config import ROOT, load_assumptions
+from campustwin.config import load_assumptions, RUNS
 from campustwin.scenarios.facilities import run_facilities
 from campustwin.scenarios.normal_day import run as run_normal_day, write
 from campustwin import whatif
@@ -29,7 +29,7 @@ for kv in args.counters:    # --counters is shorthand for the what-if "counters"
 a = whatif.apply(a, wi)
 a = whatif.apply_mode(a, args.mode)
 
-replay = json.loads((ROOT / "output/runs" / args.source / "replay.json").read_text())
+replay = json.loads((RUNS / args.source / "replay.json").read_text())
 exam = replay["meta"].get("exam_season", False)
 if wi.keys() & whatif.PLAN_KEYS:   # rain / timings / gates change the day: re-plan it (same seed)
     replay = run_normal_day(replay["meta"]["agents"], replay["meta"]["seed"], a=a, exam=exam)
@@ -42,8 +42,8 @@ run_id = whatif.run_id(base_id, wi, args.mode, args.seed, 6)
 source = args.source
 if wi.keys() & whatif.PLAN_KEYS:   # the viewer replays this re-planned day around the canteens
     source = f"{run_id}-day"
-    write(replay, ROOT / "output/runs" / source)
-out = ROOT / "output/runs" / run_id
+    write(replay, RUNS / source)
+out = RUNS / run_id
 out.mkdir(parents=True, exist_ok=True)
 food = [f for f in r["facilities"] if f["kind"] == "food"]
 served = sum(f["metrics"]["served"] for f in food)

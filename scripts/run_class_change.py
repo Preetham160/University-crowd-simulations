@@ -7,7 +7,7 @@ Writes output/runs/<run>/replay.json + traj.bin and adds the run to output/runs/
 import argparse
 import json
 
-from campustwin.config import ROOT, load_assumptions
+from campustwin.config import ROOT, load_assumptions, RUNS
 from campustwin.peds.class_change import run_class_change
 from campustwin.scenarios.normal_day import run as run_normal_day
 from campustwin import whatif
@@ -42,7 +42,7 @@ PH.lap("metrics + result assembly")
 
 base_id = f"class-change-p{args.period}-{args.agents}"
 run_id = whatif.run_id(base_id, wi, args.mode, args.seed, 4)
-out = ROOT / "output/runs" / run_id
+out = RUNS / run_id
 out.mkdir(parents=True, exist_ok=True)
 frames = r.pop("frames")
 if not args.no_frames:

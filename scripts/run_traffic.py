@@ -13,7 +13,7 @@ import argparse
 import json
 
 from campustwin.agents.population import ARRIVE, hm
-from campustwin.config import ROOT, load_assumptions
+from campustwin.config import ROOT, load_assumptions, RUNS
 from campustwin.scenarios.normal_day import run as run_normal_day, write
 from campustwin.traffic.sim import run_traffic
 from campustwin import whatif
@@ -62,7 +62,7 @@ day["meta"]["note"] += " Arrival and departure times of bus riders and drivers c
 base_id = f"traffic-{args.agents}"
 run_id = whatif.run_id(base_id, wi, args.mode, args.seed, 8)
 src = "normal_day_traffic" + run_id[len(base_id):]   # the re-planned day for this run
-write(day, ROOT / "output/runs" / src)
+write(day, RUNS / src)
 
 
 def first_class(rep, i):
@@ -91,7 +91,7 @@ for i in range(args.agents):
     late_now += c[0] > start
 r["metrics"]["late_first_class_due_to_traffic"] = late_now - late_plan
 
-out = ROOT / "output/runs" / run_id
+out = RUNS / run_id
 out.mkdir(parents=True, exist_ok=True)
 meta = {"scenario": "traffic", "run_id": run_id, "source": src, "agents": args.agents,
         "window": a["traffic"]["window"], "window_pm": a["traffic"]["window_pm"], "traffic_cfg": a["traffic"],

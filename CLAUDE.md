@@ -64,7 +64,7 @@ campustwin/                 python package
                             (live occupancy), gate check stop, through traffic, SUMO pedestrians; NetGeo
 scripts/                    check_install, hello_*, build_campus, run_normal_day, run_evacuation, run_event,
                             run_class_change, run_facilities, run_traffic, reindex (KPIs + cache keys for old
-                            runs), profile_run (cProfile by phase), run_presets (demo presets, cached),
+                            runs), run_presets (demo presets, cached),
                             run_optimizer, serve (static + /api/whatif/spec + /api/runs [+ /<job>, /<job>/cancel]
                             + /api/optimize [+ /cancel] + /api/ask + /api/explain + WS /ws/live?job=)
 web/                        index.html, css/app.css
