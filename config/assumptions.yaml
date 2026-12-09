@@ -50,10 +50,10 @@ rain:
   indoor_preference: 0.3   # extra probability of choosing an indoor destination
 
 density_thresholds:
-  # ASSUMPTION (chosen from the literature; checked in docs/validation.md). Persons per square metre:
-  #  - Fruin (1971) Level of Service: LoS E/F begins ~2.2 p/m² on walkways
-  #  - G. K. Still, "Introduction to Crowd Science" (2014): >4 p/m² high risk
-  #    in moving crowds, ~5 p/m² critical / crowd-crush risk.
+  # ASSUMPTION (chosen from the literature; sources and caveats in docs/validation.md §5). People per m²:
+  #  - G. K. Still (gkstill.com): moving crowds reach critical density at 2-4 p/m²; 5 p/m² is the upper
+  #    limit for standing / viewing areas. UK event planning uses 2 p/m² (the viewer's "Dense" colour).
+  #  - warn 4 = top of Still's moving-crowd critical range; danger 5 = his standing-area upper limit.
   warn: 4.0
   danger: 5.0
 

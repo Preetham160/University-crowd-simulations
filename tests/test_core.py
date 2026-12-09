@@ -82,3 +82,10 @@ def test_trajectory_reader_matches_replay():
                 break
     if not checked:
         pytest.skip("no crowd runs on disk")
+
+
+def test_weidmann_curve_matches_published_points():
+    from campustwin.validation import weidmann_speed
+    assert weidmann_speed(0.01) == pytest.approx(1.34, abs=0.01)     # free speed at near-zero density
+    assert weidmann_speed(5.4) == pytest.approx(0, abs=1e-6)         # walking stops at the maximum density
+    assert 0 < weidmann_speed(2.0) < weidmann_speed(1.0) < 1.34      # slower in denser crowds

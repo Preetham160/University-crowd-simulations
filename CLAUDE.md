@@ -346,6 +346,14 @@ Stage 4 (JuPedSim) will need per-frame trajectories instead -> add a second, fra
   package metadata (SUMO EPL-2.0 OR GPL-2.0+, JuPedSim LGPL-3.0+, numpy/shapely BSD-3, pyyaml/pyproj/pytest MIT,
   anthropic Apache-2.0), three.js MIT from its package.json, OSM ODbL + fonts OFL-1.1 from official pages.
   Project licence: existing Apache-2.0 LICENSE kept.
+- C: docs/validation.md + scripts/validate_{speeds,flow,density_speed,evacuation}.py (helpers campustwin/validation,
+  JSON in output/validation/). Sources read in full text (arXiv PDFs via pypdf in a uvx env): Seyfried 2005, Seyfried
+  2009 (bottleneck Table 1/2), Kretz 2009 (Weidmann params). Findings: free speeds OK (1.34). KNOWN ISSUES:
+  (1) JuPedSim CFSM default time_gap 1 s -> bottleneck flow 0.9-1.0 p/(m s) vs 1.6-2.0 measured (0.5 s -> 1.41);
+  (2) building doors release at ONE outside spot -> achieved 0.41-0.44 p/(m s) vs assumed 1.3 -> evacuation building
+  clear times 2-2.5x the hand calculation (consistent when the achieved flow is used); also why wider doors don't help;
+  (3) crowded speeds 25-55% of Weidmann above 1.5 p/m²; (4) warn 4 p/m² is lenient for moving crowds (Still: 2-4).
+  NBC 2016 Part 4: only the 500 mm exit unit confirmed; travel distance / occupants per unit unverified.
 
 ## Notes / gotchas
 - SUMO flows: don't combine `end` + `number` with `period`.
