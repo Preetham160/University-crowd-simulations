@@ -176,7 +176,7 @@ Coordinates are local metres around the campus centre (x = east, y = north). Dev
 
 ## Calibrating with real REVA data
 
-Right now **0 of 147 assumed inputs are measured**, and the viewer says so next to "Numbers are assumed until calibrated".
+Right now **0 of 148 assumed inputs are measured**, and the viewer says so next to "Numbers are assumed until calibrated".
 [docs/calibration_checklist.md](docs/calibration_checklist.md) lists what to collect (counts and averages only, no
 personal data), how to collect it, which setting it replaces and which results it changes. Measured values go into
 `data/calibration.yaml`, by hand or from a CSV, with no code changes:

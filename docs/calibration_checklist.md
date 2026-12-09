@@ -1,7 +1,7 @@
 # Calibration checklist: real REVA data to collect
 
 > **Numbers are assumed until calibrated.** Today every campus input is an assumption: the viewer shows
-> "Numbers are assumed until calibrated · 0 of 147 inputs measured". Each row below replaces assumptions with
+> "Numbers are assumed until calibrated · 0 of 148 inputs measured". Each row below replaces assumptions with
 > measurements. You can load them **without code changes** (see [How to load measurements](#how-to-load-measurements)).
 
 **Privacy:** collect **counts, times, widths and averages only**. Never collect names, roll numbers, phone numbers,
@@ -62,7 +62,7 @@ Compare both with the matching run in the viewer.
    ```bash
    .venv/bin/python scripts/import_calibration.py my_counts.csv --dry-run   # checks every row, writes nothing
    .venv/bin/python scripts/import_calibration.py my_counts.csv             # writes data/calibration.yaml
-   .venv/bin/python scripts/import_calibration.py --status                  # "N of 147 assumed numbers are measured"
+   .venv/bin/python scripts/import_calibration.py --status                  # "N of 148 assumed numbers are measured"
    ```
 
    The importer refuses the whole file if any row is wrong. It reports the line, for example:
@@ -78,4 +78,4 @@ Compare both with the matching run in the viewer.
 
 You can also edit `data/calibration.yaml` by hand. Each entry is a key, value, source and date, with an optional `file` and `notes`. The measured values sit **on top of** `assumptions.yaml`. The original assumptions stay in place, so you can always see what was assumed and what was measured.
 
-**The warning stays.** The viewer keeps "Numbers are assumed until calibrated" and adds "· N of 147 inputs measured". Hovering over it lists the measured keys. The notice stays until the model has been checked against real outcomes (item 6 and the extra checks), not merely when some inputs have been measured.
+**The warning stays.** The viewer keeps "Numbers are assumed until calibrated" and adds "· N of 148 inputs measured". Hovering over it lists the measured keys. The notice stays until the model has been checked against real outcomes (item 6 and the extra checks), not merely when some inputs have been measured.

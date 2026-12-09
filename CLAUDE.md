@@ -36,7 +36,7 @@ data/sumo/campus.net.xml    GENERATED SUMO network (gitignored)
 campustwin/                 python package
   config.py  geo.py         assumptions loader, OUTPUT/RUNS (CAMPUSTWIN_OUTPUT moves outputs); LocalFrame lat/lon <-> m
   calibration.py            data/calibration.yaml (measured values, key = dotted path, file assumptions|campus_overrides)
-                            -> load_assumptions() overlay / build.py overlay; check(), status() (N of 147 measured),
+                            -> load_assumptions() overlay / build.py overlay; check(), status() (N of 148 measured),
                             fingerprint() joins the run cache key only when measurements exist
   validation/               weidmann_speed, save() for scripts/validate_*.py
   replay_io.py              read_replay / read_traj (traj.bin -> times + positions, NaN = off the map) for tests/validation
@@ -93,6 +93,7 @@ SUMO net keeps its own UTM projection; convert via sumolib net.convertLonLat2XY.
 
 ## How to run
 ```bash
+make run                                        # = setup + build campus + normal day (when missing) + serve
 uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e . pytest
 .venv/bin/python scripts/check_install.py
 .venv/bin/python scripts/hello_sumo.py
@@ -363,7 +364,7 @@ Stage 4 (JuPedSim) will need per-frame trajectories instead -> add a second, fra
   numbers, wrong list length, app-setting sections; new names only for *_by_building / campus items; list index ok:
   assembly_points.0.center). New settable keys (defaults keep results identical): evacuation.exits_by_building,
   evacuation.exit_width_by_building, walking_speed.time_gap_s (JuPedSim CFSM gap, all crowd sims). Viewer notice:
-  "Numbers are assumed until calibrated · 0 of 147 inputs measured" (GET /api/calibration). 147 = numeric leaves outside
+  "Numbers are assumed until calibrated · 0 of 148 inputs measured" (GET /api/calibration). 148 = numeric leaves outside
   NOT_INPUTS sections, minus TECHNICAL_KEYS (dt, recording, ...).
 - Known issues (open): door release at one spot (doors achieve ~1/3 of assumed flow; wider doors show no gain);
   engine time gap untuned (bottleneck flow ~half of experiments); warn 4 p/m² late for moving crowds; nobody leaves
