@@ -11,6 +11,7 @@ from campustwin.config import ROOT, load_assumptions
 from campustwin.scenarios.facilities import run_facilities
 from campustwin.scenarios.normal_day import run as run_normal_day, write
 from campustwin import whatif
+from campustwin.timing import PH
 
 a = load_assumptions()
 ap = argparse.ArgumentParser()
@@ -18,22 +19,26 @@ ap.add_argument("--agents", type=int, default=a["population"]["max"], help="firs
 ap.add_argument("--counters", action="append", default=[], help='what-if: "Place name=4" (repeatable)')
 ap.add_argument("--source", default="normal_day", help="normal_day or normal_day_exam (run_normal_day.py --exam)")
 ap.add_argument("--seed", type=int, default=6)
-ap.add_argument("--whatif", default=None, help="what-if JSON (campustwin/whatif.py), e.g. '{\"rain\": true}'")
+whatif.add_run_args(ap)
 args = ap.parse_args()
+args.mode = "full"   # Fast Preview gains nothing here (see whatif.PREVIEW)
 wi = whatif.parse(args.whatif)
 for kv in args.counters:    # --counters is shorthand for the what-if "counters"
     name, v = kv.rsplit("=", 1)
     wi.setdefault("counters", {})[name] = int(v)
 a = whatif.apply(a, wi)
+a = whatif.apply_mode(a, args.mode)
 
 replay = json.loads((ROOT / "output/runs" / args.source / "replay.json").read_text())
 exam = replay["meta"].get("exam_season", False)
 if wi.keys() & whatif.PLAN_KEYS:   # rain / timings / gates change the day: re-plan it (same seed)
     replay = run_normal_day(replay["meta"]["agents"], replay["meta"]["seed"], a=a, exam=exam)
+PH.lap("load inputs / re-plan normal day")
 r = run_facilities(replay, a, args.agents, args.seed)
+PH.lap("metrics + result assembly")
 
 base_id = f"facilities-{args.agents}" + ("-exam" if exam else "")
-run_id = whatif.run_id(base_id, wi)
+run_id = whatif.run_id(base_id, wi, args.mode, args.seed, 6)
 source = args.source
 if wi.keys() & whatif.PLAN_KEYS:   # the viewer replays this re-planned day around the canteens
     source = f"{run_id}-day"
@@ -50,7 +55,8 @@ meta = {"scenario": "facilities", "run_id": run_id, "source": source, "agents": 
 (out / "replay.json").write_text(json.dumps({"meta": meta, **r}, separators=(",", ":")))
 
 whatif.register(run_id, "facilities", f"Canteen & library · {args.agents}" + (" · exam season" if exam else ""),
-                {"meta": meta, **r}, {"agents": args.agents, "source": args.source}, wi, base_id)
+                {"meta": meta, **r}, {"agents": args.agents, "source": args.source}, wi, base_id,
+                mode=args.mode, seed=args.seed, hidden=args.no_frames)
 
 hm = lambda s: f"{int(s // 3600):02d}:{int(s % 3600 // 60):02d}"
 mmss = lambda s: f"{int(s // 60)}:{int(s % 60):02d}"
@@ -67,3 +73,5 @@ for f in r["facilities"]:
               f"entry queue {m['peak_queue']}  wait mean {mmss(m['wait_mean_s'])} max {mmss(m['wait_max_s'])}")
 print(f"average canteen queue time {mmss(avg_wait)} (over {served} served)")
 print(f"wrote {out}")
+PH.lap("export (json, traj.bin, index)")
+print(PH.table())

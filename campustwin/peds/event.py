@@ -19,6 +19,7 @@ from shapely.geometry import Point, Polygon
 
 from campustwin.agents.population import hm
 from campustwin.metrics.density import DensityGrid
+from campustwin.timing import PH, progress as report_pct
 from campustwin.peds.common import free_spot, gate_openings, inside, walkable_area
 
 SENTINEL = -32768
@@ -127,6 +128,7 @@ def run_event(campus: dict, a: dict, venue_name: str, attendance: int, start: st
             frame[idx_of[ag.id]] = (round(x * 10), round(y * 10))
             pos.append((x, y))
         frames.append(frame)
+        PH.lap("read positions -> frames")
         d = grid.density(np.array(pos) if pos else np.zeros((0, 2)))
         gd = [float(d[m].max()) if m.any() else 0.0 for m in gmask]
         for k, v in enumerate(gd):
@@ -137,6 +139,7 @@ def run_event(campus: dict, a: dict, venue_name: str, attendance: int, start: st
         series["moving"].append(len(pos))
         series["path_max_density"].append(round(grid.update_peak(d, T), 2))
         series["gate_density"].append([round(v, 2) for v in gd])
+        PH.lap("density grid")
 
     # ----- 1. ingress -----
     order = sorted(range(n), key=lambda i: arrive_clock[i])
@@ -149,6 +152,7 @@ def run_event(campus: dict, a: dict, venue_name: str, attendance: int, start: st
     max_gate_queue = [0] * len(gates)
     rec_in = max(1, round(cfg["ingress_record_every_s"] / ev["dt_s"]))
     step = 0
+    PH.lap("setup (venue packing, geometry, JuPedSim build)")
     while True:
         T = t0 + sim.elapsed_time()
         while k < n and arrive_clock[order[k]] <= T:
@@ -165,13 +169,16 @@ def run_event(campus: dict, a: dict, venue_name: str, attendance: int, start: st
         pending = still
         for g in range(len(gates)):
             max_gate_queue[g] = max(max_gate_queue[g], sum(1 for i in pending if origin[i] == ("gate", g)))
+        PH.lap("ingress: gate queues + spawning (free_spot, add_agent)")
         sim.iterate()
+        PH.lap("JuPedSim iterate (ingress)")
         step += 1
         for aid in sim.removed_agents():
             i = idx_of[aid]
             in_venue_at[i] = round(t0 + sim.elapsed_time(), 1)
         if step % rec_in == 0:
             record(sim, idx_of, t0 + sim.elapsed_time(), sum(1 for x in in_venue_at if x is not None))
+            report_pct(50 * series["in_venue"][-1] / n, "arriving at the venue")
             if step % (rec_in * 150) == 0:
                 progress(f"  ingress {hhmm(t0 + sim.elapsed_time())}  walking {sim.agent_count():4d}  "
                          f"in venue {series['in_venue'][-1]:5d}/{n}  ({time.time() - wall0:.0f}s wall)")
@@ -210,6 +217,7 @@ def run_event(campus: dict, a: dict, venue_name: str, attendance: int, start: st
     gate_count_min = [dict() for _ in gates]          # minute -> people through the gate
     rec_out = max(1, round(cfg["egress_record_every_s"] / ev["dt_s"]))
     step = 0
+    PH.lap("egress setup (place everyone, JuPedSim build)")
     while sim.agent_count() and sim.elapsed_time() < 3600:
         t = sim.elapsed_time()
         while nxt < n and react[release[nxt]] <= t:          # people start leaving
@@ -218,6 +226,7 @@ def run_event(campus: dict, a: dict, venue_name: str, attendance: int, start: st
             started[i] = True
             nxt += 1
         sim.iterate()
+        PH.lap("JuPedSim iterate (egress)")
         step += 1
         for aid in sim.removed_agents():
             i = idx_of[aid]
@@ -227,6 +236,7 @@ def run_event(campus: dict, a: dict, venue_name: str, attendance: int, start: st
                 gate_count_min[origin[i][1]][mnt] = gate_count_min[origin[i][1]].get(mnt, 0) + 1
         if step % rec_out == 0:
             record(sim, idx_of, t_end + sim.elapsed_time(), n - nxt)
+            report_pct(50 + 50 * (n - sim.agent_count()) / n, "leaving the venue")
             if step % (rec_out * 120) == 0:
                 progress(f"  egress  T+{sim.elapsed_time():5.0f}s  still on site {sim.agent_count():5d}  "
                          f"({time.time() - wall0:.0f}s wall)")

@@ -9,6 +9,7 @@ import json
 from campustwin.config import ROOT, load_assumptions
 from campustwin.peds.event import run_event
 from campustwin import whatif
+from campustwin.timing import PH
 
 a = load_assumptions()
 cfg = a["event"]
@@ -18,20 +19,25 @@ ap.add_argument("--attendance", type=int, default=cfg["attendance"])
 ap.add_argument("--start", default=cfg["start"], help="event start HH:MM")
 ap.add_argument("--duration", type=int, default=cfg["duration_min"], help="minutes")
 ap.add_argument("--seed", type=int, default=5)
-ap.add_argument("--whatif", default=None, help="what-if JSON (campustwin/whatif.py), e.g. '{\"rain\": true}'")
+whatif.add_run_args(ap)
 args = ap.parse_args()
 wi = whatif.parse(args.whatif)
 a = whatif.apply(a, wi)
+a = whatif.apply_mode(a, args.mode)
 
 campus = whatif.load_campus(a)
 print(f"Event: {args.venue}, {args.attendance} people, {args.start} for {args.duration} min")
+PH.lap("load inputs / re-plan normal day")
 r = run_event(campus, a, args.venue, args.attendance, args.start, args.duration, args.seed)
+PH.lap("metrics + result assembly")
 
 base_id = f"event-{args.venue.lower().replace(' ', '-')}-{args.attendance}-{args.start.replace(':', '')}"
-run_id = whatif.run_id(base_id, wi)
+run_id = whatif.run_id(base_id, wi, args.mode, args.seed, 5)
 out = ROOT / "output/runs" / run_id
 out.mkdir(parents=True, exist_ok=True)
-(out / "traj.bin").write_bytes(r.pop("frames").tobytes())
+frames = r.pop("frames")
+if not args.no_frames:
+    (out / "traj.bin").write_bytes(frames.tobytes())
 meta = {"scenario": "event", "run_id": run_id, "venue": args.venue, "attendance": args.attendance,
         "agents": r["metrics"]["attendance"], "start": args.start, "duration_min": args.duration,
         "thresholds": a["density_thresholds"], "whatif": wi,
@@ -39,7 +45,8 @@ meta = {"scenario": "event", "run_id": run_id, "venue": args.venue, "attendance"
 (out / "replay.json").write_text(json.dumps({"meta": meta, **r}, separators=(",", ":")))
 
 whatif.register(run_id, "event", f"Event · {args.venue} · {args.attendance} · {args.start}", {"meta": meta, **r},
-                {"venue": args.venue, "attendance": args.attendance, "start": args.start}, wi, base_id)
+                {"venue": args.venue, "attendance": args.attendance, "start": args.start}, wi, base_id,
+                mode=args.mode, seed=args.seed, hidden=args.no_frames)
 
 m = r["metrics"]
 mmss = lambda s: "–" if s is None else f"{int(s // 60)}:{int(s % 60):02d}"
@@ -55,3 +62,5 @@ for g in r["gates"]:
 for h in r["hotspots"][:5]:
     print(f"  hotspot {h['peak']} p/m² ({h['level']}) near {h['near']}  xy={h['xy']}")
 print(f"wrote {out}  (sim {m['sim_wall_s']}s)")
+PH.lap("export (json, traj.bin, index)")
+print(PH.table())

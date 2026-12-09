@@ -26,6 +26,7 @@ from shapely.geometry import Point, Polygon
 from campustwin.agents.population import CLASS, PURPOSES, WORK, hm
 from campustwin.agents.state import states_at
 from campustwin.metrics.density import DensityGrid
+from campustwin.timing import PH, progress as report_pct
 from campustwin.peds.common import building_doors, free_spot, gate_openings, inside, occupied, walkable_area
 
 SENTINEL = -32768
@@ -150,7 +151,8 @@ def run_class_change(campus: dict, replay: dict, a: dict, period: int, n_agents:
     out_t, arrive_t = [None] * n, [None] * n
     jps_to_trip = {}
     op, waiting_open = 0, []
-    wall0, step = time.time(), 0
+    wall0, step, n_arrived = time.time(), 0, 0
+    PH.lap("setup (trips, doors, geometry, JuPedSim build)")
 
     def add(t, xy):
         i, depart, src, dst, purpose, v, plen = trips[t]
@@ -185,12 +187,15 @@ def run_class_change(campus: dict, replay: dict, a: dict, period: int, n_agents:
             else:
                 add(t, spot)
         waiting_open = still
+        PH.lap("door queues + spawning (free_spot, add_agent)")
 
         sim.iterate()
+        PH.lap("JuPedSim iterate")
         step += 1
         for aid in sim.removed_agents():
             t = jps_to_trip[aid]
             arrive_t[t] = round(t0 + sim.elapsed_time(), 1)
+            n_arrived += 1
         if step % rec == 0:
             frame = np.full((n, 2), SENTINEL, dtype=np.int16)
             pos = []
@@ -199,12 +204,15 @@ def run_class_change(campus: dict, replay: dict, a: dict, period: int, n_agents:
                 frame[jps_to_trip[a_.id]] = (round(x * 10), round(y * 10))
                 pos.append((x, y))
             frames.append(frame)
+            PH.lap("read positions -> frames")
             Tn = t0 + sim.elapsed_time()
             d = grid.density(np.array(pos) if pos else np.zeros((0, 2)))
             series["t"].append(round(Tn, 1))
             series["walking"].append(len(pos))
             series["waiting"].append(queued + len(waiting_open))
             series["path_max_density"].append(round(grid.update_peak(d, Tn), 2))
+            PH.lap("density grid")
+            report_pct(100 * n_arrived / max(1, n), "people walking between buildings")
             if step % (rec * 120) == 0:
                 progress(f"  {hhmm(Tn)}  walking {len(pos):4d}  queued at doors {queued:4d}  "
                          f"arrived {sum(1 for x in arrive_t if x):5d}/{n}  ({time.time() - wall0:.0f}s wall)")

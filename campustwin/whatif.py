@@ -108,25 +108,62 @@ def describe(wi: dict) -> str:
     return " · ".join(parts)
 
 
-def run_id(base: str, wi: dict) -> str:
-    """Baseline id unchanged without a what-if; otherwise base-wi-<hash of the what-if>."""
-    if not wi:
-        return base
-    h = hashlib.sha1(json.dumps(wi, sort_keys=True).encode()).hexdigest()[:6]
-    return f"{base}-wi-{h}"
+def run_id(base: str, wi: dict, mode: str = "full", seed: int | None = None, default_seed: int | None = None) -> str:
+    """Baseline id unchanged without a what-if; otherwise base-wi-<hash of the what-if>.
+    Fast Preview runs end in -preview, runs with a non-default seed in -s<seed>."""
+    rid = base
+    if wi:
+        rid += "-wi-" + hashlib.sha1(json.dumps(wi, sort_keys=True).encode()).hexdigest()[:6]
+    if seed is not None and seed != default_seed:
+        rid += f"-s{seed}"
+    return rid + ("-preview" if mode == "preview" else "")
 
 
-def register(rid: str, scenario: str, label: str, result: dict, args: dict, wi: dict, base: str | None = None):
-    """Add / replace the run in output/runs/index.json with its KPIs and main curve (for comparisons)."""
+def add_run_args(ap):
+    """Arguments every run script shares (Stage 8): what-if, Fast Preview mode, metrics-only output."""
+    ap.add_argument("--whatif", default=None, help="what-if JSON (campustwin/whatif.py)")
+    ap.add_argument("--mode", choices=["full", "preview"], default="full",
+                    help="preview = Fast Preview (coarser time step/recording, approximate); full = default")
+    ap.add_argument("--no-frames", action="store_true", help="metrics only: no traj.bin, hidden from the picker")
+
+
+def apply_mode(a: dict, mode: str) -> dict:
+    """Fast Preview: coarser JuPedSim time step and recording, same population (see assumptions `preview`)."""
+    if mode != "preview":
+        return a
+    a = copy.deepcopy(a)
+    p = a["preview"]
+    a["evacuation"]["dt_s"] = p["jupedsim_dt_s"]
+    a["evacuation"]["record_every_s"] = a["class_change"]["record_every_s"] = p["record_every_s"]
+    a["event"]["egress_record_every_s"] = p["record_every_s"]
+    a["event"]["ingress_record_every_s"] = p["ingress_record_every_s"]
+    a["traffic"]["record_every_s"] = p["traffic_record_every_s"]
+    a["mode"] = "preview"
+    return a
+
+
+def register(rid: str, scenario: str, label: str, result: dict, args: dict, wi: dict, base: str | None = None,
+             mode: str = "full", seed: int | None = None, hidden: bool = False):
+    """Add / replace the run in output/runs/index.json with its KPIs and main curve (for comparisons).
+    hidden = metrics-only run (optimizer screening): kept for comparisons, not shown in the picker."""
     from campustwin.metrics.compare import curve, kpis
     f = RUNS / "index.json"
     idx = json.loads(f.read_text()) if f.exists() else []
-    entry = {"id": rid, "scenario": scenario, "label": label + (f" · what-if: {describe(wi)}" if wi else ""),
+    label += f" · what-if: {describe(wi)}" if wi else ""
+    label += f" · seed {seed}" if seed is not None and rid.find(f"-s{seed}") >= 0 else ""
+    label += " · preview – approximate" if mode == "preview" else ""
+    entry = {"id": rid, "scenario": scenario, "label": label, "mode": mode, "seed": seed,
              "args": args, "kpis": kpis(scenario, result), "curve": curve(scenario, result)}
+    if hidden:
+        entry["hidden"] = True
     if wi:
         entry["whatif"], entry["base"] = wi, base
     idx = [x for x in idx if x["id"] != rid] + [entry]
     f.write_text(json.dumps(idx, indent=1))
+    # cache: the same request (from the viewer, the CLI or the optimizer) is answered from disk next time
+    from campustwin import runner
+    seed_key = seed if seed is not None and f"-s{seed}" in rid else None
+    runner.remember(runner.request(scenario, args, wi, mode, seed_key, frames=not hidden), rid)
     return entry
 
 
@@ -135,16 +172,21 @@ def register(rid: str, scenario: str, label: str, result: dict, args: dict, wi: 
 SCENARIOS = {
     "normal_day": ("run_normal_day.py", {"agents": "--agents"}, ["rain", "offsets", "closed_gates"], "~10 s"),
     "evacuation": ("run_evacuation.py", {"trigger": "--trigger", "time": "--time", "agents": "--agents"},
-                   ["rain", "exit_delta"], "1–3 min"),
+                   ["rain", "exit_delta"], "~25 s"),
     "event": ("run_event.py", {"venue": "--venue", "attendance": "--attendance", "start": "--start"},
               ["rain", "closed_gates"], "~3 min"),
     "class_change": ("run_class_change.py", {"period": "--period", "agents": "--agents"},
-                     ["rain", "offsets", "exit_delta"], "~40 s"),
+                     ["rain", "offsets", "exit_delta"], "~30 s"),
     "facilities": ("run_facilities.py", {"agents": "--agents", "source": "--source"},
-                   ["rain", "offsets", "counters", "seats", "closed_gates"], "~20 s"),
+                   ["rain", "offsets", "counters", "seats", "closed_gates"], "~2 s"),
     "traffic": ("run_traffic.py", {"agents": "--agents"},
-                ["extra_shuttles", "no_campus_parking", "gate_check", "vph", "footbridge"], "~4 min"),
+                ["extra_shuttles", "no_campus_parking", "gate_check", "vph", "footbridge"], "~1.5 min"),
 }
+
+
+# scenarios where Fast Preview saves time (JuPedSim). Traffic (SUMO), canteen/library (queue model) and the
+# normal day are already fast or gain nothing (measured: traffic preview 79 s vs full 84 s) -> always full.
+PREVIEW = {"evacuation", "event", "class_change"}
 
 
 def spec(a: dict) -> dict:
@@ -153,7 +195,8 @@ def spec(a: dict) -> dict:
     campus = json.loads((ROOT / "data/campus.json").read_text())
     venues = yaml.safe_load((ROOT / "data/campus_overrides.yaml").read_text())["event_venues"]
     return {
-        "scenarios": {k: {"args": list(v[1]), "controls": v[2], "eta": v[3]} for k, v in SCENARIOS.items()},
+        "scenarios": {k: {"args": list(v[1]), "controls": v[2], "eta": v[3], "preview": k in PREVIEW}
+                      for k, v in SCENARIOS.items()},
         "options": {
             "buildings": [b["name"] for b in campus["buildings"] if b.get("capacity", 1)],
             "blocks": list(a["timetable"]["department_offset_min"]),

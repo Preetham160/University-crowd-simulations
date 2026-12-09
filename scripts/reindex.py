@@ -6,6 +6,7 @@ folder is gone are dropped; the plain normal day is always listed.
 """
 import json
 
+from campustwin import runner
 from campustwin.metrics.compare import curve, kpis
 from campustwin.whatif import RUNS
 
@@ -36,6 +37,11 @@ for e in idx:
     wi = r["meta"].get("whatif")
     if wi and "whatif" not in e:
         e["whatif"] = wi
+    # cache key for this run (so the viewer / optimizer reuse it instead of re-simulating)
+    seed = e.get("seed")
+    runner.remember(runner.request(e["scenario"], e["args"], e.get("whatif"), e.get("mode", "full"),
+                                   seed if seed is not None and f"-s{seed}" in e["id"] else None,
+                                   frames=not e.get("hidden")), e["id"])
     out.append(e)
     print(f"ok    {e['id']:40s} {len(e['kpis'])} KPIs")
 f.write_text(json.dumps(out, indent=1))

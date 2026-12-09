@@ -12,17 +12,19 @@ from campustwin.config import ROOT, load_assumptions
 from campustwin.peds.evacuation import run_evacuation
 from campustwin.scenarios import normal_day
 from campustwin import whatif
+from campustwin.timing import PH
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--trigger", default="Main Block", help="building name (as in the viewer)")
 ap.add_argument("--time", default="11:30", help="alarm time HH:MM")
 ap.add_argument("--agents", type=int, default=None, help="population (default from assumptions)")
 ap.add_argument("--seed", type=int, default=3)
-ap.add_argument("--whatif", default=None, help="what-if JSON (campustwin/whatif.py), e.g. '{\"rain\": true}'")
+whatif.add_run_args(ap)
 args = ap.parse_args()
 
 wi = whatif.parse(args.whatif)
 a = whatif.apply(load_assumptions(), wi)
+a = whatif.apply_mode(a, args.mode)
 campus = whatif.load_campus(a)
 day_file = ROOT / "output/runs/normal_day/replay.json"
 if wi.keys() & whatif.PLAN_KEYS:            # rain / gates / timings change who is where: re-plan the day
@@ -37,13 +39,17 @@ if trigger is None:
     raise SystemExit(f"Unknown building '{args.trigger}'. Options: {', '.join(b['name'] for b in campus['buildings'])}")
 
 print(f"Evacuation: alarm {args.time} in {trigger['name']}, population {n}")
+PH.lap("load inputs / re-plan normal day")
 r = run_evacuation(campus, day, a, hm(args.time), trigger["id"], n, args.seed)
+PH.lap("metrics + result assembly")
 
 base_id = f"evac-{re.sub(r'[^a-z0-9]+', '-', trigger['name'].lower()).strip('-')}-{args.time.replace(':', '')}-{n}"
-run_id = whatif.run_id(base_id, wi)
+run_id = whatif.run_id(base_id, wi, args.mode, args.seed, 3)
 out = ROOT / "output/runs" / run_id
 out.mkdir(parents=True, exist_ok=True)
-(out / "traj.bin").write_bytes(r.pop("frames").tobytes())   # Int16 [frame][agent][x*10, y*10]
+frames = r.pop("frames")
+if not args.no_frames:
+    (out / "traj.bin").write_bytes(frames.tobytes())   # Int16 [frame][agent][x*10, y*10]
 meta = {"scenario": "evacuation", "run_id": run_id, "trigger": trigger["name"], "trigger_id": trigger["id"],
         "alarm_time": args.time, "agents": n, "frame_dt": a["evacuation"]["record_every_s"],
         "frames": len(r["series"]["t"]), "thresholds": a["density_thresholds"], "whatif": wi,
@@ -53,7 +59,8 @@ meta = {"scenario": "evacuation", "run_id": run_id, "trigger": trigger["name"], 
 
 # index of runs for the viewer's scenario picker (+ KPIs for comparisons)
 whatif.register(run_id, "evacuation", f"Evacuation · {trigger['name']} · {args.time} · {n}", {"meta": meta, **r},
-                {"trigger": trigger["name"], "time": args.time, "agents": n}, wi, base_id)
+                {"trigger": trigger["name"], "time": args.time, "agents": n}, wi, base_id,
+                mode=args.mode, seed=args.seed, hidden=args.no_frames)
 
 m = r["metrics"]
 fmt = lambda s: "–" if s is None else f"{int(s // 60)}:{int(s % 60):02d}"
@@ -65,3 +72,5 @@ print(f"peak density {m['peak_density']} p/m² ({m['peak_density_level']})   "
 for h in r["hotspots"][:5]:
     print(f"  hotspot {h['peak']} p/m² near {h['near']} at t={fmt(h['t'])}  xy={h['xy']}")
 print(f"wrote {out}  (sim {m['sim_wall_s']}s)")
+PH.lap("export (json, traj.bin, index)")
+print(PH.table())

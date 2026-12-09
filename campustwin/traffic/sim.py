@@ -26,9 +26,11 @@ import sumo
 os.environ.setdefault("SUMO_HOME", sumo.SUMO_HOME)
 import sumolib  # noqa: E402
 import traci  # noqa: E402
+import traci.constants as tcn  # noqa: E402
 from shapely.geometry import Point, Polygon  # noqa: E402
 
 from campustwin.agents.population import hm  # noqa: E402
+from campustwin.timing import PH, progress as report_pct  # noqa: E402
 from campustwin.geo import LocalFrame  # noqa: E402
 
 VTYPES = """<additional>
@@ -39,6 +41,7 @@ VTYPES = """<additional>
   <vType id="truck" vClass="truck" length="8" width="2.4" maxSpeed="12" color="0.6,0.6,0.6"/>
 </additional>
 """
+VEH_VARS = [tcn.VAR_POSITION, tcn.VAR_SPEED, tcn.VAR_ROAD_ID, tcn.VAR_ROUTE_INDEX]
 KIND = {"car": 0, "two_wheeler": 1, "bus": 2, "truck": 3}
 
 
@@ -303,11 +306,13 @@ def run_traffic(campus: dict, replay: dict, a: dict, net_file: Path, n_agents: i
         if not edges:
             return False
         traci.person.add(pid, edges[0], 0, depart=-3)            # -3 = now
+        traci.person.subscribe(pid, [tcn.VAR_SPEED])
         traci.person.appendWalkingStage(pid, edges, arrivalPos=to.getLength() / 2)
         persons[pid] = {"t0": t, "wait": 0, "agent": agent}
         return True
 
     unrouted = 0
+    PH.lap(f"SUMO setup + demand ({period})")
     while True:
         # vehicles due now
         while jn < len(jobs) and jobs[jn][0] <= T:
@@ -317,6 +322,7 @@ def run_traffic(campus: dict, replay: dict, a: dict, net_file: Path, n_agents: i
                 b = buses[data]
                 vid = f"bus{data}"
                 traci.vehicle.add(vid, add_route(b["route"]), typeID="bus", depart="now")
+                traci.vehicle.subscribe(vid, VEH_VARS)
                 # am: riders step off (dwell); pm: wait until loaded, released with resume() below
                 dwell = (max(tc["bus_min_dwell_s"], len(b["riders"]) * tc["bus_alight_s_per_person"])
                          if period == "am" else 4 * 3600)
@@ -338,6 +344,7 @@ def run_traffic(campus: dict, replay: dict, a: dict, net_file: Path, n_agents: i
                 r = min(routes, key=free_tt)
                 vid = f"v{data}"
                 traci.vehicle.add(vid, add_route([e.getID() for e in r]), typeID=dr["kind"], depart="now")
+                traci.vehicle.subscribe(vid, VEH_VARS)
                 ge = gate_on(r) if dr["lot"]["inside"] else None
                 dr["lot"]["used"] -= space(dr["kind"])
                 departures[data] = T
@@ -354,6 +361,7 @@ def run_traffic(campus: dict, replay: dict, a: dict, net_file: Path, n_agents: i
                     continue
                 vid = f"v{data}"
                 traci.vehicle.add(vid, add_route([e.getID() for e in r]), typeID=dr["kind"], depart="now")
+                traci.vehicle.subscribe(vid, VEH_VARS)
                 ge = gate_on(r) if lot["inside"] else None
                 if ge is not None:
                     traci.vehicle.setStop(vid, ge.getID(), pos=ge.getLength() / 2,
@@ -367,6 +375,7 @@ def run_traffic(campus: dict, replay: dict, a: dict, net_file: Path, n_agents: i
                 r = net.getShortestPath(src[d], snk[other], vClass=vc)[0]
                 vid = f"t{jn}"
                 traci.vehicle.add(vid, add_route([e.getID() for e in r]), typeID=kind, depart="now")
+                traci.vehicle.subscribe(vid, VEH_VARS)
                 veh[vid] = {"kind": kind, "t_in": T, "free": free_tt(r), "through": True}
         # pedestrians due now
         spawn_q.sort(key=lambda s: s[0])
@@ -378,7 +387,9 @@ def run_traffic(campus: dict, replay: dict, a: dict, net_file: Path, n_agents: i
                     if agent in b["riders"]:
                         b["at_bay"][agent] = T
 
+        PH.lap(f"add vehicles/people + Python routing ({period})")
         traci.simulationStep(T + 1)
+        PH.lap(f"SUMO step ({period})")
         T += 1
 
         for vid in traci.simulation.getArrivedIDList():
@@ -437,33 +448,41 @@ def run_traffic(campus: dict, replay: dict, a: dict, net_file: Path, n_agents: i
                     missed += len(late_riders) if nxt is None else 0
                     moved += len(late_riders)
 
+        PH.lap(f"arrivals, bus stops, boarding ({period})")
         if (T - w0) % rec == 0:
-            ids = traci.vehicle.getIDList()
+            # subscriptions: every vehicle's position/speed/road/route index in ONE TraCI call (the per-vehicle
+            # getX() calls took ~80% of the run time); same values, so results are unchanged
+            # (vehicles still waiting to be inserted report an empty road: not on the network yet -> skip,
+            # exactly like getIDList() did)
+            vres = {k: v for k, v in traci.vehicle.getAllSubscriptionResults().items() if v and v[tcn.VAR_ROAD_ID]}
+            ids = list(vres)
             gq = bq = 0
             speeds = []
-            for vid in ids:
-                x, y = traci.vehicle.getPosition(vid)
-                s = traci.vehicle.getSpeed(vid)
+            for vid, val in vres.items():
+                x, y = val[tcn.VAR_POSITION]
+                s = val[tcn.VAR_SPEED]
+                road = val[tcn.VAR_ROAD_ID]
                 v = veh[vid]
                 tr = tracks.setdefault(vid, {"k": KIND[v["kind"]], "t0": T, "pts": []})
                 tr["pts"].append((x, y))
                 if s < 1.0:
-                    road = traci.vehicle.getRoadID(vid)
                     edge_wait[road] = edge_wait.get(road, 0) + rec
-                    if v.get("gate") and traci.vehicle.getRouteIndex(vid) <= v["gate_idx"]:
+                    if v.get("gate") and val[tcn.VAR_ROUTE_INDEX] <= v["gate_idx"]:
                         gq += 1
                         v["gate_wait"] = v.get("gate_wait", 0) + rec
                     elif "bus" in v and v["stopped"] is None:
                         bq += 1
-                if traci.vehicle.getRoadID(vid) in road_edges:
+                if road in road_edges:
                     speeds.append(s)
-            for pid in traci.person.getIDList():
-                if pid in persons and traci.person.getSpeed(pid) < 0.1:
+            for pid, val in traci.person.getAllSubscriptionResults().items():
+                if pid in persons and val[tcn.VAR_SPEED] < 0.1:
                     persons[pid]["wait"] += rec
             for lot in lots:
                 if lot["spaces"] and lot["used"] >= lot["spaces"] - 0.5:
                     lot["full_s"] += rec
             series["t"].append(T)
+            report_pct((0 if period == "am" else 50) + 50 * min(1, (T - w0) / (w1 - w0)),
+                f"SUMO {'morning arrivals' if period == 'am' else 'evening departures'}")
             series["vehicles"].append(len(ids))
             series["gate_queue"].append(gq)
             series["bus_queue"].append(bq)
@@ -475,6 +494,7 @@ def run_traffic(campus: dict, replay: dict, a: dict, net_file: Path, n_agents: i
             if (T - w0) % 900 == 0:
                 progress(f"  {T // 3600:02d}:{T % 3600 // 60:02d}  vehicles {len(ids):4d}  gate queue {gq:3d}  "
                          f"bus queue {bq:2d}  walkers {series['walkers'][-1]:4d}  ({time.time() - wall0:.0f}s wall)")
+        PH.lap(f"TraCI recording (positions, queues) ({period})")
         if (jn >= len(jobs) and not spawn_q and traci.simulation.getMinExpectedNumber() == 0) or T > w1 + 3600:
             break
     traci.close()

@@ -69,6 +69,10 @@ export function setupWhatIf({ runs, runId, replay, params }) {
         <span class="arrow">→</span>
         <label><span class="tag b">After</span><select id="cmp-b">${opts(bId)}</select></label>
       </div>
+      ${(A.mode === "preview") !== (B.mode === "preview") ? `<div class="warnbox">One run is a <b>Fast Preview</b> and the other is Full
+        Accuracy: part of the difference is the preview approximation. Compare like with like for decisions.</div>` : ""}
+      ${A.mode === "preview" && B.mode === "preview" ? `<div class="warnbox">Both runs are <b>preview – approximate</b>. Re-run in Full
+        Accuracy before relying on the numbers.</div>` : ""}
       ${B.whatif || A.whatif ? `<div class="changes">${[["Before", A], ["After", B]].filter(([, r]) => r.whatif)
         .map(([w, r]) => `<span class="chip">${w}: ${esc(r.label.split("what-if: ")[1] ?? "")}</span>`).join("")}</div>` : ""}
       <div class="verdict">
@@ -127,7 +131,7 @@ export function setupWhatIf({ runs, runId, replay, params }) {
         <span class="mono">.venv/bin/python scripts/serve.py</span>, then reload this page.</p>`);
     }
     const sc = spec.scenarios[scenario], O = spec.options;
-    const job = await fetch("/api/whatif/job").then((r) => r.json());
+    const jobs = await fetch("/api/runs").then((r) => r.json()).catch(() => []);
     const base = { ...(me.args ?? {}) };
     const wi0 = JSON.parse(JSON.stringify(me.whatif ?? {}));     // start from this run's what-if (if any)
     const num = (id, label, v, attrs = "", hint = "") => `<label class="fld"><span>${label}</span>
@@ -184,7 +188,10 @@ export function setupWhatIf({ runs, runId, replay, params }) {
       ${ctl}
       <div class="runbar">
         <div class="desc" id="wi-desc"></div>
-        <span class="eta">${sc.eta}</span>
+        ${sc.preview ? "" : `<span class="eta">${sc.eta}</span>`}
+        <div class="seg mode" id="wi-mode" style="${sc.preview ? "" : "display:none"}" title="Fast Preview: coarser time step, approximate. Full Accuracy: final results.">
+          <button data-mode="full" class="on">Full accuracy <small>${sc.eta}</small></button>
+          <button data-mode="preview">Fast preview <small>≈ ½ time</small></button></div>
         <button class="btn" id="wi-run">Run what-if</button>
       </div>
       <div class="job" id="wi-job"></div>`);
@@ -251,34 +258,54 @@ export function setupWhatIf({ runs, runId, replay, params }) {
     }
     describe();
 
+    let mode = "full";
+    body.querySelectorAll("#wi-mode button").forEach((b) => (b.onclick = () => {
+      body.querySelectorAll("#wi-mode button").forEach((x) => x.classList.toggle("on", x === b));
+      mode = b.dataset.mode;
+    }));
+    const post = (req) => fetch("/api/runs", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(req) }).then(async (r) => ({ ok: r.ok, j: await r.json() }));
+
+    let baseJob = null;                       // a preview is compared with the baseline in preview too
     $("#wi-run").onclick = async () => {
       const { args, wi } = collect();
-      const r = await fetch("/api/whatif/run", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ scenario, args, whatif: wi, base: me.whatif ? me.base : me.id }) });
-      const j = await r.json();
-      if (!r.ok) { $("#wi-job").innerHTML = `<div class="err">${esc(j.error)}</div>`; return; }
-      poll();
+      const baseId = me.whatif ? me.base : me.id;
+      baseJob = null;
+      if (mode === "preview") baseJob = (await post({ scenario, args, whatif: {}, mode, label: "baseline (preview)" })).j;
+      const { ok, j } = await post({ scenario, args, whatif: wi, mode, base: baseId });
+      if (!ok) { $("#wi-job").innerHTML = `<div class="err">${esc(j.error)}</div>`; return; }
+      poll(j.id);
     };
-    if (job.state === "running") poll();
+    const live = jobs.find((j) => j.scenario === scenario && ["queued", "running"].includes(j.state));
+    if (live) poll(live.id);
 
-    async function poll() {
+    async function poll(id) {
       $("#wi-run").disabled = true;
-      const j = await fetch("/api/whatif/job").then((r) => r.json());
+      const j = await fetch(`/api/runs/${id}`).then((r) => r.json());
       const log = j.log.slice(-4).map((l) => `<div>${esc(l)}</div>`).join("");
-      if (j.state === "running") {
-        $("#wi-job").innerHTML = `<div class="prog"><span class="spin"></span>Simulating… <small>${j.eta ?? ""}</small></div><div class="log mono">${log}</div>`;
-        return setTimeout(poll, 1500);
+      if (["queued", "running"].includes(j.state)) {
+        $("#wi-job").innerHTML = `<div class="prog"><span class="spin"></span>
+            <div class="pbar"><div style="width:${j.pct}%"></div></div><b>${j.pct}%</b>
+            <button class="btn ghost small" id="wi-cancel">Cancel</button></div>
+          <div class="phase">${esc(j.phase)} · ${Math.round(j.seconds)} s${j.mode === "preview" ? " · preview – approximate" : ""}</div>
+          <div class="log mono">${log}</div>`;
+        $("#wi-cancel").onclick = () => fetch(`/api/runs/${id}/cancel`, { method: "POST" });
+        return setTimeout(() => poll(id), 1000);
       }
       $("#wi-run").disabled = false;
+      if (j.state === "cancelled") { $("#wi-job").innerHTML = `<div class="err">Cancelled.</div>`; return; }
       if (j.state === "error") {
         $("#wi-job").innerHTML = `<div class="err">Run failed: ${esc(j.error ?? "")}</div><div class="log mono">${log}</div>`;
         return;
       }
-      if (j.state === "done") {
-        const cmp = j.base && j.base !== j.run_id ? `&compare=${j.base}` : "";
-        $("#wi-job").innerHTML = `<div class="ok">Done: <b>${esc(j.run_id)}</b></div><div class="log mono">${log}</div>
-          <div class="actions"><a class="btn" href="?scenario=${j.run_id}${cmp}">Open result ${cmp ? "& compare" : ""}</a></div>`;
-      }
+      // done or cached: compare with the baseline (the preview baseline for a preview run)
+      let base = j.base;
+      if (baseJob) base = (await fetch(`/api/runs/${baseJob.id}`).then((r) => r.json())).run_id ?? null;
+      const cmp = base && base !== j.run_id ? `&compare=${base}` : "";
+      $("#wi-job").innerHTML = `<div class="ok">${j.state === "cached" ? "Already simulated — loaded from the cache" :
+          `Done in ${Math.round(j.seconds)} s`}: <b>${esc(j.run_id)}</b>${j.mode === "preview" ? ' <span class="chip warn">preview – approximate</span>' : ""}</div>
+        <div class="log mono">${log}</div>
+        <div class="actions"><a class="btn" href="?scenario=${j.run_id}${cmp}">Open result ${cmp ? "& compare" : ""}</a></div>`;
     }
   }
 
@@ -288,6 +315,12 @@ export function setupWhatIf({ runs, runId, replay, params }) {
   bar.innerHTML = `<button id="btn-whatif"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>What-if</button>
     <button id="btn-compare"><svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Compare</button>`;
   document.body.append(bar);
+  if (me.mode === "preview") {                 // never let a preview pass as a final result
+    const tag = document.createElement("div");
+    tag.className = "notice preview-tag";
+    tag.innerHTML = `<span class="dot"></span>Fast Preview – approximate (coarser time step). Re-run in Full Accuracy for final numbers.`;
+    document.body.append(tag);
+  }
   $("#btn-whatif").onclick = whatIf;
   const defaultBefore = () => me.base ?? sameScenario.find((r) => r.id !== runId && !r.whatif)?.id ?? sameScenario.find((r) => r.id !== runId)?.id;
   $("#btn-compare").onclick = () => compare(params.get("compare") ?? defaultBefore(), runId);

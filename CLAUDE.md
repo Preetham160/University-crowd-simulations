@@ -33,6 +33,9 @@ data/campus.json            GENERATED campus model used by sims + viewer (commit
 data/sumo/campus.net.xml    GENERATED SUMO network (gitignored)
 campustwin/                 python package
   config.py  geo.py         assumptions loader; LocalFrame lat/lon <-> metres
+  runner.py                 run manager: cache (sha1 of request -> output/runs/cache.json), Queue (parallel
+                            subprocesses, @@progress parsing, cancel). Used by serve.py and the optimizer
+  timing.py                 PH.lap() wall-clock phase timer + progress() '@@progress <pct> <phase>' lines
   whatif.py                 Stage 8: what-if dict -> changed assumptions/campus (apply, load_campus), run ids,
                             register() into index.json (+KPIs), panel spec + script commands (SCENARIOS)
   campus/                   osm_fetch.py, build.py (-> campus.json), sumo_net.py (netconvert),
@@ -51,8 +54,8 @@ campustwin/                 python package
   traffic/sim.py            scenario 7: SUMO via TraCI — buses (bus-bay busStops), cars/two-wheelers to lots
                             (live occupancy), gate check stop, through traffic, SUMO pedestrians; NetGeo
 scripts/                    check_install, hello_*, build_campus, run_normal_day, run_evacuation, run_event,
-                            run_class_change, run_facilities, run_traffic, reindex (KPIs for old runs),
-                            serve (static + /api/whatif: spec, run, job)
+                            run_class_change, run_facilities, run_traffic, reindex (KPIs + cache keys for old
+                            runs), profile_run (cProfile by phase), serve (static + /api/whatif/spec + /api/runs)
 web/                        index.html, css/app.css
   js/main.js                core: load run, scenario picker, layers, info panel, player, picking
   js/scene.js               Three.js scene (sky, trees, facades, labels, cameras, focusPoint)
@@ -85,7 +88,8 @@ uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e . pyt
 .venv/bin/python scripts/run_facilities.py [--source normal_day_exam] [--counters "TFC=3"]
 .venv/bin/python scripts/run_traffic.py [--extra-shuttles 5] [--vph 300] [--gate-check 8] [--no-walkers]  (~4 min)
 .venv/bin/python scripts/run_class_change.py --whatif '{"rain": true, "exit_delta": {"Main Block": 1}}'  (any run_*)
-.venv/bin/python scripts/reindex.py             # recompute KPIs in output/runs/index.json (no re-simulation)
+.venv/bin/python scripts/run_event.py --mode preview [--no-frames] [--seed 9]   # Fast Preview / metrics only
+.venv/bin/python scripts/reindex.py             # recompute KPIs + cache keys in output/runs/index.json
 .venv/bin/python scripts/serve.py               # viewer at http://localhost:8000/web/ (+ what-if API)
                                                 # URL opts: ?scenario=<run id> &t=12:05|<sec> &view=top &play
                                                 #           &compare=<before run id> &whatif
@@ -124,7 +128,7 @@ Stage 4 (JuPedSim) will need per-frame trajectories instead -> add a second, fra
   hotspots, density grid, assembly_points) + traj.bin (Int16 [frame][agent][x*10,y*10], -32768 = absent,
   frame k at (k+1)*frame_dt). output/runs/index.json lists runs for the viewer picker.
 - Results (assumed params): 1500 ppl @ Main Block 11:30 -> all safe 9:45, worst door wait 3:12;
-  5000 ppl -> 21:07, Main Block door queue 563 / 14 min wait. Outdoor density stays < 1 p/m²:
+  5000 ppl -> 20:15, Main Block door queue 531 / 13:35 wait (normal-day plan regenerated in Stage 7). Outdoor density stays < 1 p/m²:
   indoor exits are the bottleneck on this open campus (exits per building is the key assumption).
 - Mode modules expose: title, range, startT, speeds, sunHour, clock, ticks, layers, population,
   legendHTML, update, summaryHTML, bindSummary, buildingStats, tooltipExtra, refresh.
@@ -209,6 +213,23 @@ Stage 4 (JuPedSim) will need per-frame trajectories instead -> add a second, fra
 - Checked: facilities Reva 10 / TFC 3 counters -> avg canteen queue 10:03 -> 9:40. Class change rain + Main Block
   +1 exit -> late 209 -> 204, crowding-late 89 -> 68, peak walking 948 -> 791. Evacuation 1500 Main Block +1
   exit -> all safe 9:46 -> 9:13, worst door wait 3:12 -> 2:27 (but all out of buildings +0:23: doors reassigned).
+
+## Run speed (Stage 8 part A)
+- Profiled by phase (cProfile can't see inside JuPedSim/SUMO C++ -> PH.lap timers; every run prints the table).
+  Before: event 197 s (JuPedSim steps 96%), traffic 196 s (TraCI per-vehicle getX() 79%), class change 26 s
+  (JuPedSim 84%), evacuation 5000 22 s (JuPedSim 83%), canteen/library 0.2 s.
+- Changes: TraCI subscriptions (one batch call per record step) -> traffic 84 s, metrics identical (one jam
+  total 1376 vs 1377 veh-min). Cache by request hash -> identical runs instant (viewer, CLI, optimizer).
+  Fast Preview (`preview:` in assumptions: JuPedSim dt 0.1 vs 0.05, coarser recording, SAME population):
+  event 98 s, class change 13 s, evacuation 5000 12 s. Parallel: runner.Queue, cap runs.max_parallel (9).
+  Not done (profile shows no gain): skipping heatmap/frames (<10%), reusing pre-T state (no shared part).
+- Preview only where it helps (whatif.PREVIEW = evacuation, event, class change); traffic preview measured 79 s
+  vs 84 s, so traffic/canteen/normal day always run full. --no-frames = metrics only (no traj.bin, hidden).
+- Accuracy guard (preview vs full): evacuation 5000 times -4..-8% (optimistic), door queue/density equal;
+  event densities -7..+6%, all-out +3%; class change late +7%, crowding-late +12%, path density +25%,
+  door wait +21% (8.1 vs 9.8 s). => Preview is for screening/ranking only; the UI labels it
+  "preview – approximate", warns when a comparison mixes preview and full, and never overwrites full runs
+  (separate id suffix -preview).
 
 ## Notes / gotchas
 - SUMO flows: don't combine `end` + `number` with `period`.

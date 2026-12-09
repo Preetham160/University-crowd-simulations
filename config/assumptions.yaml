@@ -256,3 +256,17 @@ traffic:
   sublane_m: 0
   pedestrians_on_road: true        # riders/drivers walk on SUMO sidewalks + crossings to the gate
   record_every_s: 2
+
+preview:
+  # Fast Preview mode (Stage 8): approximate results for screening (optimizer) and quick what-ifs.
+  # Same population (scaling people down would remove the congestion we want to measure); only the
+  # simulation time step and how often frames/metrics are recorded get coarser. Full Accuracy is the default.
+  # Engineering choice, not REVA data. The accuracy check is in CLAUDE.md (Stage 8 "Accuracy guard").
+  jupedsim_dt_s: 0.1          # full: evacuation.dt_s (0.05)
+  record_every_s: 2           # full: 1 s (evacuation, class change, event egress)
+  ingress_record_every_s: 8   # full: 4 s (event ingress)
+  traffic_record_every_s: 10  # full: traffic.record_every_s (2 s)
+
+runs:
+  max_parallel: 9             # at most cores - 1 simulations at once (this Mac: 10 cores)
+  ui_parallel: 1              # what-if runs started from the viewer run one at a time (queued)

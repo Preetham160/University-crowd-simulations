@@ -22,6 +22,7 @@ from shapely.geometry import Point, Polygon
 
 from campustwin.agents.state import states_at
 from campustwin.metrics.density import DensityGrid
+from campustwin.timing import PH, progress as report_pct
 from campustwin.peds.common import building_doors, free_spot as _free_spot, inside as _inside, occupied as _occupied, walkable_area
 
 SENTINEL = -32768   # "not on the outdoor map" marker in the Int16 trajectory
@@ -152,6 +153,7 @@ def run_evacuation(campus: dict, replay: dict, a: dict, alarm_time: int, trigger
     total = sum(occupants.values()) + len(outdoor_start)
     arrived = len(already_safe)
     t, step, wall0 = 0.0, 0, time.time()
+    PH.lap("setup (indoor egress model, doors, JuPedSim build)")
     while t <= ev["max_duration_s"]:
         # release outdoor people whose reaction time has passed
         if pending_outdoor and exit_t[pending_outdoor[0].idx] <= t:
@@ -178,8 +180,10 @@ def run_evacuation(campus: dict, replay: dict, a: dict, alarm_time: int, trigger
                 inside_by_b[bi] -= 1
                 if inside_by_b[bi] == 0:
                     cleared[bi] = t
+        PH.lap("door queues + spawning (free_spot, add_agent)")
 
         sim.iterate()
+        PH.lap("JuPedSim iterate")
         step += 1
         t = sim.elapsed_time()
         for aid in sim.removed_agents():
@@ -194,12 +198,15 @@ def run_evacuation(campus: dict, replay: dict, a: dict, alarm_time: int, trigger
                 frame[jps_to_idx[ag.id]] = (round(x * 10), round(y * 10))
                 pos.append((x, y))
             frames.append(frame)
+            PH.lap("read positions -> frames")
             xy = np.array(pos) if pos else np.zeros((0, 2))
             series["t"].append(round(t, 1))
             series["inside"].append(sum(inside_by_b.values()))
             series["moving"].append(len(pos))
             series["arrived"].append(arrived)
             series["max_density"].append(round(grid.add_frame(xy, t), 2))
+            PH.lap("density grid")
+            report_pct(100 * arrived / max(1, total), "people walking to assembly points")
             for bi in b_series:
                 b_series[bi].append(inside_by_b[bi])
             for d in doors:                                     # people ready but still waiting at the door

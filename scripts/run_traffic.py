@@ -17,6 +17,7 @@ from campustwin.config import ROOT, load_assumptions
 from campustwin.scenarios.normal_day import run as run_normal_day, write
 from campustwin.traffic.sim import run_traffic
 from campustwin import whatif
+from campustwin.timing import PH
 
 a = load_assumptions()
 ap = argparse.ArgumentParser()
@@ -26,14 +27,16 @@ ap.add_argument("--gate-check", type=float, default=None, help="what-if: car che
 ap.add_argument("--extra-shuttles", type=int, default=None, help="what-if: extra buses (morning fleet and per evening slot)")
 ap.add_argument("--no-walkers", action="store_true", help="what-if: people cross by footbridge (not on the road)")
 ap.add_argument("--seed", type=int, default=8)
-ap.add_argument("--whatif", default=None, help="what-if JSON (campustwin/whatif.py)")
+whatif.add_run_args(ap)
 args = ap.parse_args()
+args.mode = "full"   # Fast Preview gains nothing here (see whatif.PREVIEW)
 wi = whatif.parse(args.whatif)          # the flags above are shorthands for what-if keys
 for key, v in (("vph", args.vph), ("gate_check", args.gate_check), ("extra_shuttles", args.extra_shuttles),
                ("footbridge", args.no_walkers or None)):
     if v is not None:
         wi[key] = v
 a = whatif.apply(a, wi)
+a = whatif.apply_mode(a, args.mode)
 
 campus = whatif.load_campus(a)
 # the plan: re-planned in-process when the what-if changes it (bus fleet, rain, timings)
@@ -41,19 +44,23 @@ plan = (run_normal_day(a=a) if wi.keys() & whatif.PLAN_KEYS
         else json.loads((ROOT / "output/runs/normal_day/replay.json").read_text()))
 net = ROOT / "data/sumo/campus.net.xml"
 print(f"Morning {a['traffic']['window'][0]}–{a['traffic']['window'][1]}, {args.agents} agents")
+PH.lap("load inputs / re-plan normal day")
 r = run_traffic(campus, plan, a, net, args.agents, args.seed)
+PH.lap("metrics + result assembly")
 
 # ----- couple back: re-plan the day with SUMO's arrival times -----
 day = run_normal_day(plan["meta"]["agents"], plan["meta"]["seed"], a=a, arrivals=r.pop("arrivals"))
+PH.lap("re-plan day with SUMO arrivals")
 r.pop("departures")
 print(f"Evening {a['traffic']['window_pm'][0]}–{a['traffic']['window_pm'][1]}")
 pm = run_traffic(campus, day, a, net, args.agents, args.seed, period="pm")
+PH.lap("metrics + result assembly")
 pm.pop("arrivals")
 for i, t in pm.pop("departures").items():      # actual departures (bus left / drove off)
     day["agents"]["gone"][i] = int(t)
 day["meta"]["note"] += " Arrival and departure times of bus riders and drivers come from the SUMO traffic run."
 base_id = f"traffic-{args.agents}"
-run_id = whatif.run_id(base_id, wi)
+run_id = whatif.run_id(base_id, wi, args.mode, args.seed, 8)
 src = "normal_day_traffic" + run_id[len(base_id):]   # the re-planned day for this run
 write(day, ROOT / "output/runs" / src)
 
@@ -94,7 +101,8 @@ meta = {"scenario": "traffic", "run_id": run_id, "source": src, "agents": args.a
                 "check, bus timings and parking spaces are ASSUMPTIONS (no traffic counts yet)."}
 (out / "replay.json").write_text(json.dumps({"meta": meta, "am": r, "pm": pm}, separators=(",", ":")))
 whatif.register(run_id, "traffic", f"Traffic · buses & parking · {args.agents}", {"meta": meta, "am": r, "pm": pm},
-                {"agents": args.agents}, wi, base_id)
+                {"agents": args.agents}, wi, base_id,
+                mode=args.mode, seed=args.seed, hidden=args.no_frames)
 
 hhmm = lambda s: f"{int(s // 3600):02d}:{int(s % 3600 // 60):02d}"
 mmss = lambda s: f"{int(s // 60)}:{int(s % 60):02d}"
@@ -111,3 +119,5 @@ print(f"late for first class because of traffic: {r['metrics']['late_first_class
 for l in r["lots"]:
     print(f"  {l['name'][:24]:24s} {'inside ' if l['inside'] else 'outside'} spaces {l['spaces']:4d}  peak {l['peak']}  full {l['full_min']} min")
 print(f"wrote {out}  (sim {r['metrics']['sim_wall_s'] + pm['metrics']['sim_wall_s']:.0f}s)")
+PH.lap("export (json, traj.bin, index)")
+print(PH.table())
