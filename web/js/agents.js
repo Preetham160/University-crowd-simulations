@@ -2,6 +2,7 @@
 // Each agent's position is computed from its current trip, so playback is smooth at
 // any speed and the timeline can be scrubbed freely.
 import * as THREE from "three";
+import { peopleMaterial } from "./scene.js";
 
 export const PURPOSE_COLORS = ["#2fd3ad", "#5b8cff", "#ffa928", "#b18cff", "#6ad46a", "#ff6b8a", "#e3e7f0"];
 export const PURPOSE_LABELS = ["Arriving", "To class", "To food", "To library", "To lawn", "Leaving", "Staff/faculty"];
@@ -39,7 +40,7 @@ export class Crowd {
 
     // One instanced mesh for everyone: a slightly enlarged person-sized capsule.
     const geo = new THREE.CapsuleGeometry(0.42, 1.2, 3, 8).translate(0, 1.02, 0);
-    const mat = new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.05 });
+    const mat = peopleMaterial();
     this.mesh = new THREE.InstancedMesh(geo, mat, N);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false;

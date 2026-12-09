@@ -42,7 +42,7 @@ const runId = params.get("scenario") ?? "normal_day";
 const campus = await (await fetch("../data/campus.json")).json();
 const runs = await fetch("../output/runs/index.json").then((r) => (r.ok ? r.json() : [])).catch(() => []);
 const replay = await fetch(`../output/runs/${runId}/replay.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-const traj = replay?.meta.scenario === "evacuation"
+const traj = ["evacuation", "event"].includes(replay?.meta.scenario)
   ? await fetch(`../output/runs/${runId}/traj.bin`).then((r) => r.arrayBuffer()) : null;
 
 const view = createCampusScene($("#stage"), campus);
@@ -56,12 +56,11 @@ picker.innerHTML = [{ id: "normal_day", label: "Normal day" }, ...runs]
   .map((r) => `<option value="${r.id}" ${r.id === runId ? "selected" : ""}>${r.label}</option>`).join("");
 picker.onchange = () => { location.search = `?scenario=${picker.value}`; };
 
-const ctx = { view, campus, replay, traj, $, fmt, hhmm, toSec, swatch, drawArea, select: (m) => select(m) };
+const ctx = { view, campus, replay, traj, $, fmt, hhmm, toSec, swatch, drawArea,
+  select: (m) => select(m), setTime: (t) => setTime(t) };
+const MODES = { normal_day: "normal", evacuation: "evacuation", event: "event" };
 let mode = null;
-if (replay) {
-  const mod = replay.meta.scenario === "evacuation" ? await import("./modes/evacuation.js") : await import("./modes/normal.js");
-  mode = mod.setup(ctx);
-}
+if (replay) mode = (await import(`./modes/${MODES[replay.meta.scenario] ?? "normal"}.js`)).setup(ctx);
 
 // ---------- layers ----------
 const LAYERS = [

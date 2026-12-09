@@ -19,10 +19,10 @@ from dataclasses import dataclass, field
 import jupedsim as jps
 import numpy as np
 from shapely.geometry import Point, Polygon
-from shapely.ops import nearest_points, unary_union
 
 from campustwin.agents.state import states_at
 from campustwin.metrics.density import DensityGrid
+from campustwin.peds.common import free_spot as _free_spot, inside as _inside, occupied as _occupied, walkable_area
 
 SENTINEL = -32768   # "not on the outdoor map" marker in the Int16 trajectory
 
@@ -38,27 +38,6 @@ class Door:
     max_queue: int = 0
     max_wait: float = 0.0
     passed: int = 0
-
-
-def walkable_area(campus: dict) -> Polygon:
-    """Open ground inside the campus: boundary minus building footprints (largest piece)."""
-    ground = Polygon(campus["boundary"]).buffer(0)
-    blocks = unary_union([Polygon(b["footprint"]).buffer(0.3) for b in campus["buildings"]])
-    area = ground.difference(blocks)
-    if area.geom_type == "MultiPolygon":
-        area = max(area.geoms, key=lambda g: g.area)
-    return area.simplify(0.2)
-
-
-def _inside(inner: Polygon, xy) -> tuple:
-    """xy if it lies in the walkable area, else the nearest point safely inside it."""
-    p = Point(xy)
-    return tuple(xy) if inner.contains(p) else tuple(nearest_points(inner.buffer(-0.3), p)[0].coords[0])
-
-
-def _occupied(sim, xy, r) -> bool:
-    # agents_in_range returns an iterator (always truthy), so test for a first element
-    return next(iter(sim.agents_in_range(xy, r)), None) is not None
 
 
 def building_doors(b: dict, door_xy, inner: Polygon, ev: dict) -> list[tuple]:
@@ -118,13 +97,7 @@ def run_evacuation(campus: dict, replay: dict, a: dict, alarm_time: int, trigger
     clearance = 2 * ev["agent_radius_m"] + 0.1
 
     def free_spot(xy):
-        """xy if nobody is standing there, else the nearest free spot on small rings around it."""
-        for r in (0, 0.6, 1.2, 1.8, 2.4, 3.0):
-            for k in range(1 if r == 0 else 10):
-                c = (xy[0] + r * math.cos(k * 0.628), xy[1] + r * math.sin(k * 0.628))
-                if inner.contains(Point(c)) and not _occupied(sim, c, clearance):
-                    return c
-        return None
+        return _free_spot(sim, inner, xy, clearance)
 
     # ----- doors and the indoor queue -----
     doors: list[Door] = []

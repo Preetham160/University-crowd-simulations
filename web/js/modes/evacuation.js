@@ -1,6 +1,6 @@
 // Mode: Emergency evacuation (scenario 6) — JuPedSim replay with density heatmap and metrics.
 import * as THREE from "three";
-import { EvacCrowd, SAFE_COLOR } from "../evacuation.js";
+import { FrameCrowd, SAFE_COLOR } from "../frames.js";
 import { v3 } from "../scene.js";
 
 const mmss = (s) => (s == null ? "–" : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`);
@@ -8,7 +8,18 @@ const mmss = (s) => (s == null ? "–" : `${Math.floor(s / 60)}:${String(Math.fl
 export function setup(ctx) {
   const { view, campus, replay, traj, $, fmt, toSec, hhmm, drawArea } = ctx;
   const m = replay.metrics, meta = replay.meta, thr = meta.thresholds;
-  const crowd = new EvacCrowd(view.scene, replay, traj);
+  // people who reached an assembly point stand there, spread over its area
+  const N = meta.agents, aps = replay.assembly_points;
+  const park = { from: new Float32Array(N), to: new Float32Array(N).fill(Infinity), x: new Float32Array(N), y: new Float32Array(N) };
+  replay.agents.arrive.forEach((t, i) => {
+    park.from[i] = t ?? Infinity;
+    const ap = aps[replay.agents.ap[i]] ?? aps[0], ang = i * 2.399, rr = ap.radius * 0.8 * Math.sqrt(((i * 7919) % 1000) / 1000);
+    park.x[i] = ap.center[0] + Math.cos(ang) * rr; park.y[i] = ap.center[1] + Math.sin(ang) * rr;
+  });
+  const crowd = new FrameCrowd(view.scene, {
+    N, traj, thresholds: thr, density: replay.density, park, parkColor: SAFE_COLOR, parkInDensity: false,
+    segments: [{ t0: meta.frame_dt, dt: meta.frame_dt, f0: 0, n: meta.frames }],
+  });
   const alarm = toSec(meta.alarm_time);
   const series = replay.series;
   const level = (d) => (d >= thr.danger ? "danger" : d >= thr.warn ? "warn" : "ok");
@@ -111,18 +122,18 @@ export function setup(ctx) {
       const f = frameAt(T), st = crowd.stats;
       const inside = series.inside[f] ?? 0;
       $("#pl-move").textContent = fmt(st.moving);
-      $("#pl-safe").textContent = fmt(st.safe);
+      $("#pl-safe").textContent = fmt(st.parked);
       $("#pl-in").textContent = fmt(T < meta.frame_dt ? m.in_buildings_at_alarm : inside);
       const lv = level(st.maxDensity);
       const alert = $("#alert");
       alert.className = `notice alert ${lv}`;
       alert.innerHTML = lv === "ok" ? "" : `<span class="dot"></span>${lv === "danger" ? "DANGER" : "High density"}: ${st.maxDensity.toFixed(1)} p/m²`;
       if (panel !== "summary") return;
-      $("#e-safe").innerHTML = `${fmt(st.safe)}<small>${pctOf(st.safe)}</small>`;
+      $("#e-safe").innerHTML = `${fmt(st.parked)}<small>${pctOf(st.parked)}</small>`;
       $("#e-in").textContent = fmt(T < meta.frame_dt ? m.in_buildings_at_alarm : inside);
       $("#e-move").textContent = fmt(st.moving);
       $("#e-dens").innerHTML = `<span class="lvl-${lv}">${st.maxDensity.toFixed(2)}</span><small>p/m²</small>`;
-      $("#e-frac").textContent = `${pctOf(st.safe)} safe`;
+      $("#e-frac").textContent = `${pctOf(st.parked)} safe`;
       replay.buildings.forEach((b, i) => {
         const left = T < meta.frame_dt ? b.occupants : b.series[f] ?? 0;
         $(`#eb-${i}`).textContent = left ? `${left} left of ${b.occupants}` : `clear at ${mmss(b.cleared_s)}`;

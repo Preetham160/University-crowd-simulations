@@ -37,10 +37,10 @@ extra_buildings: []
   # - {name: "New Block", type: academic, levels: 5, center: [60, -40], size: [40, 20], rotation_deg: 0}
   # - {name: "Hostel 2", type: hostel, levels: 6, footprint: [[0,0],[30,0],[30,15],[0,15]]}
 
-gates:                # keyed by OSM node id
-  3669882341: {name: "Main Gate (assumed)", main: true, assumed: true}  # unnamed OSM gate on the road to Bellahalli Main Road
-  11027573765: {name: "Back Gate"}                                      # OSM name
-  11395683786: {name: "West Gate (unnamed in OSM)", assumed: true}
+gates:                # keyed by OSM node id; width_m = clear opening (ASSUMPTION until measured)
+  3669882341: {name: "Main Gate (assumed)", main: true, assumed: true, width_m: 8}  # unnamed OSM gate on the road to Bellahalli Main Road
+  11027573765: {name: "Back Gate", width_m: 4}                                      # OSM name
+  11395683786: {name: "West Gate (unnamed in OSM)", assumed: true, width_m: 3}
   3666719649: {name: "Girls Hostel 1 Entrance Gate", internal: true}    # OSM name; inner gate
 
 # ASSUMPTION: emergency assembly points (open ground inside campus). Replace with REVA's official ones.
@@ -49,6 +49,12 @@ assembly_points:
   - {name: "AP-2 Central Lawn", center: [-57, 11], radius: 30}
   - {name: "AP-3 North Lawn", center: [-62, 116], radius: 25}
   - {name: "AP-4 South Lawn", center: [-106, -139], radius: 18}
+
+# ASSUMPTION: event / fest venues. stage_side = where the stage is (crowd densest there).
+event_venues:
+  - {name: "Stadium", osm_area: 363373284, stage_side: north}            # OSM leisure=stadium
+  - {name: "Central Lawn", assembly_point: "AP-2 Central Lawn", stage_side: north}
+  - {name: "North Lawn", assembly_point: "AP-3 North Lawn", stage_side: west}
 
 # ASSUMPTION: bus bay location (on Bellahalli Main Road near the main gate).
 bus_bay: {name: "Bus Bay (assumed)", center: [-190, 190], size: [60, 10], rotation_deg: 90}

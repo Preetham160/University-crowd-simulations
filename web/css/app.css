@@ -204,3 +204,16 @@ input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px;
 .result .mini { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; font-size: 11px; color: var(--muted); }
 .result .mini b { color: var(--text); font-weight: 600; }
 .stat .v small + small { margin-left: 4px; }
+
+/* ---------- event mode ---------- */
+.jump { display: flex; gap: 6px; margin: 0 0 10px; }
+.jump button { flex: 1; font: inherit; font-size: 11px; color: var(--text); cursor: pointer; padding: 6px 0; border-radius: 8px;
+  background: rgba(255,255,255,.06); border: 1px solid var(--glass-border); transition: background .15s; }
+.jump button:hover { background: rgba(255,255,255,.12); }
+.row .sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+.result.warn { background: linear-gradient(135deg, rgba(255,181,71,.16), rgba(255,107,107,.06)); border-color: rgba(255,181,71,.35); }
+.result.danger { background: linear-gradient(135deg, rgba(255,77,77,.22), rgba(255,107,107,.06)); border-color: rgba(255,77,77,.5); }
+.result .big small { font-size: 14px; color: var(--muted); font-weight: 500; }
+.result .big b { font-size: 12px; padding: 3px 8px; border-radius: 999px; background: rgba(0,0,0,.25); vertical-align: middle; letter-spacing: .04em; }
+.chart + .chart { margin-top: 8px; }
+.chart .hd span { font-size: 10px; }

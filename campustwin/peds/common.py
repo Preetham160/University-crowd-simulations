@@ -1,0 +1,73 @@
+"""Shared helpers for JuPedSim scenarios: walkable ground, gate openings, safe spawning."""
+import math
+
+from shapely.geometry import Point, Polygon, box
+from shapely import affinity
+from shapely.ops import nearest_points, unary_union
+
+
+def gate_openings(campus: dict, default_width: float = 4.0) -> list[dict]:
+    """For each outer gate: an opening through the campus wall.
+
+    Returns [{name, width, inside_xy, outside_xy, throat (Polygon), exit (Polygon), normal}].
+    throat = corridor of the gate's width crossing the boundary; exit = its outer end.
+    """
+    boundary = Polygon(campus["boundary"])
+    ring = boundary.exterior
+    out = []
+    for p in campus["points"]:
+        if p["kind"] != "gate" or p.get("internal"):
+            continue
+        w = p.get("width_m") or default_width
+        g = Point(p["xy"])
+        on = ring.interpolate(ring.project(g))                       # gate position on the wall
+        a = ring.interpolate(max(0, ring.project(on) - 2))
+        b = ring.interpolate(min(ring.length, ring.project(on) + 2))
+        tx, ty = b.x - a.x, b.y - a.y
+        L = math.hypot(tx, ty) or 1
+        nx, ny = -ty / L, tx / L                                      # wall normal ...
+        if boundary.contains(Point(on.x + nx * 2, on.y + ny * 2)):   # ... pointing outwards
+            nx, ny = -nx, -ny
+        ang = math.degrees(math.atan2(ny, nx))
+        throat = affinity.rotate(box(-8, -w / 2, 12, w / 2), ang, origin=(0, 0)).buffer(0)
+        throat = affinity.translate(throat, on.x, on.y)
+        exit_ = affinity.translate(affinity.rotate(box(8, -w / 2 + 0.3, 12, w / 2 - 0.3), ang, origin=(0, 0)), on.x, on.y)
+        out.append({"name": p["name"], "width": w, "xy": [on.x, on.y], "normal": [nx, ny],
+                    "inside_xy": [on.x - nx * 6, on.y - ny * 6], "outside_xy": [on.x + nx * 10, on.y + ny * 10],
+                    "throat": throat, "exit": exit_})
+    return out
+
+
+def walkable_area(campus: dict, gates: list[dict] | None = None) -> Polygon:
+    """Open ground inside the campus (boundary minus buildings), plus gate openings if given."""
+    ground = Polygon(campus["boundary"]).buffer(0)
+    if gates:
+        ground = unary_union([ground] + [g["throat"] for g in gates])
+    blocks = unary_union([Polygon(b["footprint"]).buffer(0.3) for b in campus["buildings"]])
+    area = ground.difference(blocks)
+    if area.geom_type == "MultiPolygon":
+        area = max(area.geoms, key=lambda g: g.area)
+    return area.simplify(0.2)
+
+
+def inside(inner: Polygon, xy) -> tuple:
+    """xy if it lies in the walkable area, else the nearest point safely inside it."""
+    p = Point(xy)
+    return tuple(xy) if inner.contains(p) else tuple(nearest_points(inner.buffer(-0.3), p)[0].coords[0])
+
+
+def occupied(sim, xy, r) -> bool:
+    # agents_in_range returns an iterator (always truthy), so test for a first element
+    return next(iter(sim.agents_in_range(xy, r)), None) is not None
+
+
+def free_spot(sim, inner: Polygon, xy, clearance: float, max_r: float = 3.0):
+    """xy if nobody stands there, else the nearest free spot on small rings around it (or None)."""
+    r = 0.0
+    while r <= max_r:
+        for k in range(1 if r == 0 else 10):
+            c = (xy[0] + r * math.cos(k * 0.628), xy[1] + r * math.sin(k * 0.628))
+            if inner.contains(Point(c)) and not occupied(sim, c, clearance):
+                return c
+        r += 0.6
+    return None

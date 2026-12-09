@@ -16,6 +16,17 @@ const AREA_COLORS = { green: 0x4d7535, sport: 0x3f7a35, parking: 0x55585e, const
 const FACADES = [0xe9e3d7, 0xdcd6cc, 0xefe9de, 0xd8cfc0, 0xc8826a];   // cream, light grey, off-white, sand, brick
 const ROOFS = [0x9c9a93, 0x8f8d87, 0xa7a39a];
 
+/** Material for instanced people: lit normally, plus a faint glow in their own colour so
+ *  they stay readable at dusk/night. */
+export function peopleMaterial() {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0.05 });
+  m.onBeforeCompile = (s) => {
+    s.fragmentShader = s.fragmentShader.replace("#include <emissivemap_fragment>",
+      "#include <emissivemap_fragment>\n#ifdef USE_INSTANCING_COLOR\n totalEmissiveRadiance += vColor * 0.35;\n#endif");
+  };
+  return m;
+}
+
 // ---------- small geometry helpers ----------
 export const v3 = (x, y, h = 0) => new THREE.Vector3(x, h, -y);
 
@@ -358,10 +369,11 @@ export function createCampusScene(container, campus) {
     const dusk = THREE.MathUtils.clamp(1 - Math.abs(elevSin) * 4, 0, 1);
     sun.intensity = 0.05 + 2.6 * day;
     sun.color.setHSL(0.08, 0.8 - 0.5 * day, 0.55 + 0.35 * day);
-    hemi.intensity = 0.15 + 0.85 * THREE.MathUtils.clamp(elevSin * 3 + 0.4, 0, 1);
+    hemi.intensity = 0.55 + 0.45 * THREE.MathUtils.clamp(elevSin * 3 + 0.4, 0, 1);   // moonlit floor at night
+    hemi.color.setHSL(0.6, 0.35 - 0.2 * day, 0.75);
     fog.color.copy(elevSin < 0 ? fogNight : fogDay).lerp(fogDusk, dusk * 0.6);
     if (elevSin < 0) fog.color.lerp(fogNight, Math.min(1, -elevSin * 6));
-    renderer.toneMappingExposure = 0.55 + 0.3 * day;
+    renderer.toneMappingExposure = 0.75 + 0.1 * day;
     const lit = THREE.MathUtils.clamp(1 - day * 1.6, 0, 1);       // windows light up at dusk
     for (const m of buildingMeshes) m.material[1].emissiveIntensity = 1.4 * lit;
   }

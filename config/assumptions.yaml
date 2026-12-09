@@ -149,3 +149,22 @@ evacuation:
   max_duration_s: 1800
   # --- Density measurement ---
   density_cell_m: 1.0            # density = people within a 3x3-cell (9 m²) window / 9 m²
+
+event:
+  # ASSUMPTIONS for a college fest / event. Override on the command line (scripts/run_event.py).
+  venue: "Stadium"
+  attendance: 3000
+  start: "18:00"
+  duration_min: 120
+  # Arrival times: normal around (start - mean_before), clipped to [start - earliest, start + latest]
+  arrival: {mean_before_start_min: 20, sd_min: 15, earliest_min: 60, latest_after_min: 15}
+  # Where attendees come from: gate names from campus_overrides.yaml, or "hostel"
+  arrival_share: {"Main Gate (assumed)": 0.55, "Back Gate": 0.15, "West Gate (unnamed in OSM)": 0.1, hostel: 0.2}
+  # Crowd packing inside the venue (p/m²): dense at the stage, thinning towards the back.
+  # Concert-front densities of 4–5 p/m² are commonly reported (Still 2014).
+  front_density: 4.0
+  back_density: 0.8
+  egress_reaction_s: [0, 150]      # people start leaving 0–2.5 min after the end
+  gate_zone_radius_m: 12            # area just inside a gate where gate density is measured
+  ingress_record_every_s: 4         # coarser frames while people trickle in
+  egress_record_every_s: 1

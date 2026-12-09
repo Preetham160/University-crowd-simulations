@@ -29,7 +29,10 @@ class DensityGrid:
 
     def add_frame(self, xy: np.ndarray, t: float) -> float:
         """Update peak density map; return the max density in this frame."""
-        d = self.density(xy)
+        return self.update_peak(self.density(xy), t)
+
+    def update_peak(self, d: np.ndarray, t: float) -> float:
+        """Fold an already computed density field into the peak map; return its max."""
         higher = d > self.peak
         self.peak[higher] = d[higher]
         self.peak_t[higher] = t
@@ -44,7 +47,7 @@ class DensityGrid:
             x = self.x0 + (ix[k] + 0.5) * self.cell
             y = self.y0 + (iy[k] + 0.5) * self.cell
             if all((x - h["xy"][0]) ** 2 + (y - h["xy"][1]) ** 2 > min_sep_m ** 2 for h in found):
-                found.append({"xy": [round(x, 1), round(y, 1)], "peak": round(float(self.peak[iy[k], ix[k]]), 2),
+                found.append({"xy": [round(float(x), 1), round(float(y), 1)], "peak": round(float(self.peak[iy[k], ix[k]]), 2),
                               "t": round(float(self.peak_t[iy[k], ix[k]]), 1)})
                 if len(found) == limit:
                     break
@@ -54,3 +57,11 @@ class DensityGrid:
         """[ix, iy, density*100] for cells above min_val (for the viewer's peak heatmap)."""
         iy, ix = np.where(self.peak >= min_val)
         return [[int(a), int(b), int(self.peak[b, a] * 100)] for a, b in zip(ix, iy)]
+
+    def mask(self, poly) -> np.ndarray:
+        """Boolean grid of cells whose centre lies inside a shapely polygon."""
+        from shapely import contains_xy
+        xs = self.x0 + (np.arange(self.nx) + 0.5) * self.cell
+        ys = self.y0 + (np.arange(self.ny) + 0.5) * self.cell
+        gx, gy = np.meshgrid(xs, ys)
+        return contains_xy(poly, gx, gy)

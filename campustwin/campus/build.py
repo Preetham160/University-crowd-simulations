@@ -96,6 +96,7 @@ def build(assumptions: dict, features_file: Path, overrides_file: Path) -> dict:
                 points.append({"id": f"gate-{e['id']}", "kind": "gate", "osm_id": e["id"],
                                "name": o.get("name", tags.get("name", "Gate (unnamed)")),
                                "main": bool(o.get("main")), "internal": bool(o.get("internal")),
+                               "width_m": o.get("width_m"),
                                "assumed": bool(o.get("assumed")), "xy": [_r(pt[0]), _r(pt[1])]})
             elif e["id"] in pv_ov:
                 o = pv_ov[e["id"]]
@@ -144,7 +145,7 @@ def build(assumptions: dict, features_file: Path, overrides_file: Path) -> dict:
 
         for key, val, kind in AREA_KINDS:
             if tags.get(key) == val and poly.intersects(view):
-                areas.append({"kind": kind, "name": tags.get("name"), "polygon": _ring(poly),
+                areas.append({"kind": kind, "name": tags.get("name"), "osm_id": e["id"], "polygon": _ring(poly),
                               "inside": boundary.contains(poly.centroid)})
                 break
 
@@ -170,6 +171,17 @@ def build(assumptions: dict, features_file: Path, overrides_file: Path) -> dict:
         circle = Point(ap["center"]).buffer(ap["radius"], 24)
         zones["assembly_points"].append({"name": ap["name"], "center": ap["center"], "radius": ap["radius"],
                                          "area_m2": round(circle.area), "polygon": _ring(circle), "assumed": True})
+    # Event venues: an OSM area or an assembly lawn, with the side the stage is on.
+    zones["event_venues"] = []
+    for v in ov.get("event_venues") or []:
+        if "osm_area" in v:
+            src = next(a for a in areas if a["osm_id"] == v["osm_area"])
+            poly = Polygon(src["polygon"])
+        else:
+            ap = next(x for x in zones["assembly_points"] if x["name"] == v["assembly_point"])
+            poly = Polygon(ap["polygon"])
+        zones["event_venues"].append({"name": v["name"], "polygon": _ring(poly), "area_m2": round(poly.area),
+                                      "stage_side": v.get("stage_side", "north"), "assumed": True})
     if bb := ov.get("bus_bay"):
         (cx, cy), (w, h) = bb["center"], bb["size"]
         rect = affinity.rotate(box(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2), bb.get("rotation_deg", 0))
