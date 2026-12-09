@@ -9,6 +9,8 @@ first read [PROJECT_SPEC.md](PROJECT_SPEC.md) for the full context before procee
 - Build ONE stage at a time. After each: run it, show it works, summarise in ≤5 lines, STOP,
   wait for "next". Update this file + commit after every stage.
 - User is on a limited plan: be economical, no subagents unless asked.
+- UI and printed results use plain, everyday words (user request): e.g. "Find the best change", "too small to trust",
+  "Our suggestion", "people/m²". Keep the required labels "preview – approximate" and the calibration notice.
 - Never invent real REVA data: every unknown number goes in `config/assumptions.yaml`
   labelled ASSUMPTION. UI must show "Numbers are assumed until calibrated."
 - No real personal data. Agents are synthetic.

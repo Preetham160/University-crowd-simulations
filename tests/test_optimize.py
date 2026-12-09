@@ -45,7 +45,7 @@ def test_real_gain_recommended_and_noise_reported():
 def test_within_noise_is_never_recommended():
     noisy = lambda r: 600 - 3 * bool(r["whatif"]) + {None: 0, 101: 8, 202: -8}[r["seed"]]
     res = opt.optimize("evacuation", "clear_time", A, CAMPUS, budget=10, seeds=3, batch=fake_batch(noisy, []))
-    assert res["recommendation"] is None and "noise" in res["no_recommendation"]
+    assert res["recommendation"] is None and "too small to trust" in res["no_recommendation"]
 
 
 def test_free_only_filter_and_cache_reuse():

@@ -124,21 +124,21 @@ def describe(wi: dict) -> str:
     for k, v in wi.get("exit_delta", {}).items():
         if v:
             parts.append(f"{k.split(' (')[0]} {'+' if v > 0 else ''}{v} exit{'s' if abs(v) > 1 else ''}")
-    parts += [f"{k.split(' (')[0]} doors {v:g} m" for k, v in wi.get("exit_width", {}).items()]
+    parts += [f"{k.split(' (')[0]} doors {v:g} m wide" for k, v in wi.get("exit_width", {}).items()]
     parts += [f"{k.split(' (')[0]} gate {v:g} m wide" for k, v in wi.get("gate_width", {}).items()]
-    parts += [f"{int(100 * f)}% of {a.split(' (')[0]} → {b.split(' (')[0]}" for a, b, f in wi.get("gate_shift", [])]
+    parts += [f"{int(100 * f)}% of {a.split(' (')[0]} users sent to {b.split(' (')[0]}" for a, b, f in wi.get("gate_shift", [])]
     if wi.get("library_gates"):
         parts.append(f"library {wi['library_gates']} entry gates")
     if wi.get("extra_shuttles"):
-        parts.append(f"+{wi['extra_shuttles']} shuttles")
+        parts.append(f"+{wi['extra_shuttles']} extra buses")
     if wi.get("no_campus_parking"):
         parts.append("campus road closed to cars")
     if wi.get("vph") is not None:
-        parts.append(f"{wi['vph']} veh/h through traffic")
+        parts.append(f"{wi['vph']} passing vehicles/hour")
     if wi.get("gate_check") is not None:
-        parts.append(f"{wi['gate_check']:g} s gate check")
+        parts.append(f"{wi['gate_check']:g} s security check per car")
     if wi.get("footbridge"):
-        parts.append("footbridge")
+        parts.append("footbridge over the road")
     return " · ".join(parts)
 
 
@@ -282,5 +282,5 @@ def optimizer_spec(a: dict) -> dict:
     oc = a["optimizer"]
     return {"metrics": {sc: [[m, v[1]] for m, v in ms.items()] for sc, ms in opt.METRICS.items()},
             "budget": oc["budget"], "seeds": oc["seeds"], "defaults": oc["defaults"],
-            "filters": [["all", "All changes"], ["no_construction", "No construction"],
-                        ["free_only", "Timetable / free only"]]}
+            "filters": [["all", "Any change"], ["no_construction", "No building work"],
+                        ["free_only", "Free changes only"]]}

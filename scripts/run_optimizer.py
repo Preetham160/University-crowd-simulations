@@ -42,16 +42,16 @@ res = opt.optimize(args.scenario, args.metric, a, load_campus(), args=json.loads
 oid = opt.save(res)
 print()
 u, b = res["unit"], res["baseline"]
-print(f"{res['scenario']} · minimise {res['metric_label']} · {res['runs_screening']} screening runs "
-      f"({res['screen_mode']}) + {res['runs_verification']} full runs · {res['seconds']:.0f} s")
-print(f"baseline (full, {res['seeds']} seeds): {opt.fmt(b['full_mean'], u)}  range {opt.fmt(b['full_min'], u)}–"
-      f"{opt.fmt(b['full_max'], u)}  noise ±{opt.fmt(b['noise_std'], u)}")
-print("VERIFIED (Full Accuracy):")
+print(f"{res['scenario']} · goal: lower {res['metric_label']} · tried {res['runs_screening']} quick runs "
+      f"+ {res['runs_verification']} careful re-runs · {res['seconds']:.0f} s")
+print(f"now ({res['seeds']} careful runs): {opt.fmt(b['full_mean'], u)}  range {opt.fmt(b['full_min'], u)}–"
+      f"{opt.fmt(b['full_max'], u)}  normal run-to-run change ±{opt.fmt(b['noise_std'], u)}")
+print("BEST CHANGES, CHECKED CAREFULLY (Full Accuracy):")
 for r in res["verified"]:
     print(f"  {r['name'][:58]:58s} {opt.fmt(r['value'], u):>10s} {r['pct']:+6.1f}%  [{opt.fmt(r['min'], u)}–{opt.fmt(r['max'], u)}]"
-          f"  {'WITHIN NOISE' if r['within_noise'] else 'real gain'}  {r['cost']}")
-print("SCREENED (preview – approximate):" if res["screen_mode"] == "preview" else "SCREENED:")
+          f"  {'makes it worse' if r.get('worse') else 'too small to trust' if r['within_noise'] else 'clear gain'}  {r['cost']}")
+print("ALL CHANGES TRIED (quick runs, preview – approximate):" if res["screen_mode"] == "preview" else "ALL CHANGES TRIED (one run each):")
 for r in res["screened"][:10]:
     print(f"  {r['name'][:58]:58s} {opt.fmt(r['value'], u):>10s} {r['pct'] if r['pct'] is not None else 0:+6.1f}%  {r['cost']}")
-print("RECOMMENDED: " + (res["recommendation"]["sentence"] if res["recommendation"] else res["no_recommendation"]))
+print("RESULT: " + (res["recommendation"]["sentence"] if res["recommendation"] else res["no_recommendation"]))
 print(f"wrote output/optimizer/{oid}/ (result.json, table.csv)")

@@ -57,7 +57,7 @@ export function setupWhatIf({ runs, runId, replay, params }) {
     const A = runs.find((r) => r.id === aId), B = runs.find((r) => r.id === bId);
     const opts = (sel) => sameScenario.map((r) => `<option value="${r.id}" ${r.id === sel ? "selected" : ""}>${esc(r.label)}</option>`).join("");
     if (!A || !B) {
-      return open(`<h3>Before / after</h3><p class="lead">Needs two runs of the same scenario. Make one with
+      return open(`<h3>Before / after</h3><p class="lead">You need two runs of the same situation. Make a new one with
         <b>What-if</b>, then compare it here.</p>`);
     }
     const rows = A.kpis.map((k) => {
@@ -70,34 +70,34 @@ export function setupWhatIf({ runs, runId, replay, params }) {
     // one-line summary on the headline metric (the first KPI of the scenario)
     const head = rows.find((r) => r.k.better !== "none");
     const pctTxt = head && head.k.v ? Math.abs((100 * (head.kb.v - head.k.v)) / head.k.v).toFixed(0) : 0;
-    const line = !head || head.cls === "same" ? `No change in <b>${head?.k.label ?? "the headline metric"}</b>.`
-      : `After is <b class="${head.cls}">${head.cls === "better" ? "better" : "worse"} by ${pctTxt}%</b> on <b>${head.k.label.toLowerCase()}</b>
+    const line = !head || head.cls === "same" ? `No change in <b>${(head?.k.label ?? "the main number").toLowerCase()}</b>.`
+      : `Your change made <b>${head.k.label.toLowerCase()}</b> <b class="${head.cls}">${pctTxt}% ${head.cls === "better" ? "better" : "worse"}</b>
          (${show(head.k.v, head.k.unit)} → ${show(head.kb.v, head.k.unit)})${head.cls === "better"
-           ? (worst ? `, but worse on ${worst.k.label.toLowerCase()}` : "") : (best ? `, but better on ${best.k.label.toLowerCase()}` : "")}.`;
+           ? (worst ? `, but ${worst.k.label.toLowerCase()} got worse` : "") : (best ? `, but ${best.k.label.toLowerCase()} got better` : "")}.`;
     const cA = A.curves ?? (A.curve ? [A.curve] : []), cB = B.curves ?? (B.curve ? [B.curve] : []);
     const pairs = cA.map((c, i) => [c, cB.find((x) => x.label === c.label) ?? cB[i]]).filter(([x, y]) => x && y);
     open(`
       <h3>Before / after</h3>
-      <p class="lead">Same synthetic people, same random draws — only the what-if differs. All numbers are assumed until calibrated.</p>
+      <p class="lead">Both runs use the same pretend people doing the same things — only your change is different. All numbers are assumed until calibrated.</p>
       <div class="pair">
         <label><span class="tag a">Before</span><select id="cmp-a">${opts(aId)}</select></label>
         <span class="arrow">→</span>
         <label><span class="tag b">After</span><select id="cmp-b">${opts(bId)}</select></label>
       </div>
-      ${(A.mode === "preview") !== (B.mode === "preview") ? `<div class="warnbox">One run is a <b>Fast Preview</b> and the other is Full
-        Accuracy: part of the difference is the preview approximation. Compare like with like for decisions.</div>` : ""}
-      ${A.mode === "preview" && B.mode === "preview" ? `<div class="warnbox">Both runs are <b>preview – approximate</b>. Re-run in Full
-        Accuracy before relying on the numbers.</div>` : ""}
+      ${(A.mode === "preview") !== (B.mode === "preview") ? `<div class="warnbox">One run is a quick <b>Fast preview</b> and the other is a careful
+        Full accuracy run, so part of the difference is just the rough preview. Compare two of the same kind before deciding.</div>` : ""}
+      ${A.mode === "preview" && B.mode === "preview" ? `<div class="warnbox">Both runs are <b>preview – approximate</b> (quick, rough numbers).
+        Run them again with Full accuracy before relying on them.</div>` : ""}
       ${B.whatif || A.whatif ? `<div class="changes">${[["Before", A], ["After", B]].filter(([, r]) => r.whatif)
         .map(([w, r]) => `<span class="chip">${w}: ${esc(r.label.split("what-if: ")[1] ?? "")}</span>`).join("")}</div>` : ""}
       <div class="oneline">${line}</div>
       <div class="verdict">
         ${best ? `<div class="v better"><div class="k">Biggest improvement</div><b>${best.k.label}</b><span>${best.txt}</span></div>` : ""}
-        ${worst ? `<div class="v worse"><div class="k">Biggest trade-off</div><b>${worst.k.label}</b><span>${worst.txt}</span></div>` : ""}
-        ${!best && !worst ? `<div class="v"><div class="k">Result</div><b>No measurable change in the headline metrics</b></div>` : ""}
+        ${worst ? `<div class="v worse"><div class="k">Biggest downside</div><b>${worst.k.label}</b><span>${worst.txt}</span></div>` : ""}
+        ${!best && !worst ? `<div class="v"><div class="k">Result</div><b>Nothing changed in a way we can measure</b></div>` : ""}
       </div>
       <table class="kpis">
-        <thead><tr><th>Metric</th><th>Before</th><th>After</th><th>Change</th></tr></thead>
+        <thead><tr><th>What we measured</th><th>Before</th><th>After</th><th>Change</th></tr></thead>
         <tbody>${rows.map(({ k, kb, txt, cls }) => `<tr><td>${k.label}</td><td>${show(k.v, k.unit)}</td>
           <td>${show(kb.v, k.unit)}</td><td class="${cls}">${txt}</td></tr>`).join("")}</tbody>
       </table>
@@ -137,13 +137,19 @@ export function setupWhatIf({ runs, runId, replay, params }) {
     ax.innerHTML = `<span>${lab(t0)}</span><span>max ${vmax / 1.08 >= 10 ? fmt(Math.round(vmax / 1.08)) : (vmax / 1.08).toFixed(2)}${unit}</span><span>${lab(t1)}</span>`;
   }
 
+  // plain names for run settings ("agents 5000" -> "5,000 people")
+  const ARG = { agents: (v) => `${fmt(+v)} people`, attendance: (v) => `${fmt(+v)} attending`, period: (v) => `class period ${v}`,
+    time: (v) => `alarm at ${v}`, start: (v) => `starts ${v}`, trigger: (v) => `alarm in ${short(String(v))}`, venue: (v) => `at ${v}`,
+    source: (v) => (v === "normal_day_exam" ? "exam season" : "normal day") };
+  const argTxt = (k, v) => (ARG[k] ? ARG[k](v) : `${k} ${v}`);
+
   // -------------------------------------------------------------- what-if form
   let spec = null;
   async function whatIf() {
     open(`<h3>What-if</h3><p class="lead">Loading controls…</p>`);
     spec = spec ?? await fetch("/api/whatif/spec").then((r) => (r.ok ? r.json() : null)).catch(() => null);
     if (!spec) {
-      return open(`<h3>What-if</h3><p class="lead">The what-if panel needs the local server:
+      return open(`<h3>What-if</h3><p class="lead">This panel needs the local server running:
         <span class="mono">.venv/bin/python scripts/serve.py</span>, then reload this page.</p>`);
     }
     const sc = spec.scenarios[scenario], O = spec.options;
@@ -159,14 +165,14 @@ export function setupWhatIf({ runs, runId, replay, params }) {
 
     // base settings (as CLI arguments of the run script)
     const argHTML = sc.args.map((k) => {
-      if (k === "agents") return num("a-agents", "Population", base.agents ?? replay?.meta.agents, `min="${O.population.min}" max="${O.population.max}" step="100"`);
-      if (k === "attendance") return num("a-attendance", "Attendance", base.attendance, `min="100" max="12000" step="100"`);
-      if (k === "time") return `<label class="fld"><span>Alarm time</span><input id="a-time" type="time" value="${base.time ?? "11:30"}"/></label>`;
-      if (k === "start") return `<label class="fld"><span>Event start</span><input id="a-start" type="time" value="${base.start ?? "18:00"}"/></label>`;
-      if (k === "period") return sel("a-period", "Class change into", O.periods.map((p, i) => [i + 1, `Period ${i + 1} · ${p[0]}`]), base.period ?? 3);
-      if (k === "trigger") return sel("a-trigger", "Alarm in", O.buildings.map((b) => [b, short(b)]), base.trigger ?? replay?.meta.trigger);
+      if (k === "agents") return num("a-agents", "Number of people", base.agents ?? replay?.meta.agents, `min="${O.population.min}" max="${O.population.max}" step="100"`);
+      if (k === "attendance") return num("a-attendance", "People attending", base.attendance, `min="100" max="12000" step="100"`);
+      if (k === "time") return `<label class="fld"><span>Fire alarm time</span><input id="a-time" type="time" value="${base.time ?? "11:30"}"/></label>`;
+      if (k === "start") return `<label class="fld"><span>Event starts at</span><input id="a-start" type="time" value="${base.start ?? "18:00"}"/></label>`;
+      if (k === "period") return sel("a-period", "Classes changing for", O.periods.map((p, i) => [i + 1, `Period ${i + 1} · ${p[0]}`]), base.period ?? 3);
+      if (k === "trigger") return sel("a-trigger", "Fire alarm in", O.buildings.map((b) => [b, short(b)]), base.trigger ?? replay?.meta.trigger);
       if (k === "venue") return sel("a-venue", "Venue", O.venues.map((v) => [v, v]), base.venue ?? replay?.meta.venue);
-      if (k === "source") return sel("a-source", "Day", [["normal_day", "Normal day"], ["normal_day_exam", "Exam season"]], base.source ?? "normal_day");
+      if (k === "source") return sel("a-source", "Type of day", [["normal_day", "Normal day"], ["normal_day_exam", "Exam season"]], base.source ?? "normal_day");
       return "";
     }).join("");
 
@@ -174,48 +180,48 @@ export function setupWhatIf({ runs, runId, replay, params }) {
     const block = (title, html, note = "") => `<section class="grp"><h4>${title}</h4>${note ? `<p class="note">${note}</p>` : ""}${html}</section>`;
     let ctl = "";
     if (C.has("rain")) ctl += block("Weather", tog("rain", "Rain", wi0.rain,
-      `outdoor walking ×${O.rain.speed_factor_outdoor}, ${Math.round(O.rain.indoor_preference * 100)}% of lawn choices move indoors`));
-    if (C.has("offsets")) ctl += block("Stagger class timings", `<div class="grid">${O.blocks.map((b, i) =>
-      num(`off-${i}`, short(b), wi0.offsets?.[b] ?? 0, `min="0" max="30" step="5"`, "min later")).join("")}</div>`,
-      "One department per academic block (placeholder mapping, ASSUMPTION).");
-    if (C.has("counters") || C.has("seats")) ctl += block("Canteen capacity", Object.keys(O.canteen.seats).map((p, i) => `
-      <div class="grid two"><div class="nm">${p}</div>${num(`cnt-${i}`, "Counters", wi0.counters?.[p] ?? O.canteen.counters[p], `min="1" max="20"`)}
+      `people walk a little slower outside, and ${Math.round(O.rain.indoor_preference * 100)}% of those who would sit on the lawns stay indoors`));
+    if (C.has("offsets")) ctl += block("Start classes later", `<div class="grid">${O.blocks.map((b, i) =>
+      num(`off-${i}`, short(b), wi0.offsets?.[b] ?? 0, `min="0" max="30" step="5"`, "minutes later")).join("")}</div>`,
+      "Spreading start times means fewer people walk at the same moment. Each block stands for one department (a guess for now, ASSUMPTION).");
+    if (C.has("counters") || C.has("seats")) ctl += block("Canteen size", Object.keys(O.canteen.seats).map((p, i) => `
+      <div class="grid two"><div class="nm">${p}</div>${num(`cnt-${i}`, "Food counters", wi0.counters?.[p] ?? O.canteen.counters[p], `min="1" max="20"`)}
       ${num(`seat-${i}`, "Seats", wi0.seats?.[p] ?? O.canteen.seats[p], `min="10" max="1500" step="10"`)}</div>`).join(""));
     if (C.has("closed_gates")) ctl += block("Close a gate", `<div class="chips">${O.gates.map((g) =>
       `<button class="pill ${wi0.closed_gates?.includes(g) ? "on" : ""}" data-gate="${esc(g)}">${short(g)}</button>`).join("")}</div>`,
-      "Nobody arrives or leaves through a closed gate; the wall stays shut there.");
-    if (C.has("exit_delta")) ctl += block("Close a stairwell / add an exit", `<div class="grid">${O.buildings.map((b) =>
+      "No one can come in or go out through a closed gate.");
+    if (C.has("exit_delta")) ctl += block("Add or close building exits", `<div class="grid">${O.buildings.map((b) =>
       `<div class="step" data-b="${esc(b)}"><span>${short(b)}</span><button data-d="-1">−</button><b>${wi0.exit_delta?.[b] ?? 0}</b><button data-d="1">+</button></div>`).join("")}</div>`,
-      "Exits per building change by this many (−1 = one exit/stairwell closed). At least one always stays open.");
-    if (C.has("extra_shuttles")) ctl += block("Buses", num("shuttles", "Extra shuttle buses", wi0.extra_shuttles ?? 0, `min="0" max="20"`,
-      "added to the morning fleet and to each evening departure"));
-    if (C.has("no_campus_parking") || C.has("footbridge")) ctl += block("Roads & crossings",
-      tog("nopark", "Close the campus road to cars", wi0.no_campus_parking, "Parking 1 unusable: everyone parks outside and walks in") +
-      tog("bridge", "Footbridge over Bellahalli Main Road", wi0.footbridge, "pedestrians no longer cross at road level"));
-    if (C.has("gate_check") || C.has("vph")) ctl += block("Gate & road", `<div class="grid">
-      ${num("gcheck", "Gate check per car", wi0.gate_check ?? O.traffic.gate_check, `min="0" max="30"`, "seconds")}
-      ${num("vph", "Through traffic", wi0.vph ?? O.traffic.vph, `min="0" max="1500" step="50"`, "veh/h each way")}</div>`);
+      "+1 adds an exit, −1 closes one exit or staircase. Every building always keeps at least one exit.");
+    if (C.has("extra_shuttles")) ctl += block("Buses", num("shuttles", "Extra buses", wi0.extra_shuttles ?? 0, `min="0" max="20"`,
+      "added in the morning and to each evening trip home"));
+    if (C.has("no_campus_parking") || C.has("footbridge")) ctl += block("Roads and crossing",
+      tog("nopark", "Close the campus road to cars", wi0.no_campus_parking, "nobody can use Parking 1 — everyone parks outside and walks in") +
+      tog("bridge", "Footbridge over Bellahalli Main Road", wi0.footbridge, "people cross on a bridge instead of walking across the road"));
+    if (C.has("gate_check") || C.has("vph")) ctl += block("Gate and road", `<div class="grid">
+      ${num("gcheck", "Security check per car", wi0.gate_check ?? O.traffic.gate_check, `min="0" max="30"`, "seconds")}
+      ${num("vph", "Traffic passing by", wi0.vph ?? O.traffic.vph, `min="0" max="1500" step="50"`, "vehicles per hour, each way")}</div>`);
 
     open(`
       <h3>What-if</h3>
-      <p class="lead">Starts from <b>${esc(me.label)}</b>. Change anything below and run a new simulation —
-        the same synthetic people and random draws, so differences come from your change. All numbers are assumed until calibrated.</p>
-      <section class="grp"><h4>Presets · pre-computed</h4><div class="presets">${(spec.presets ?? []).map((p, i) => `
+      <p class="lead">Starting point: <b>${esc(me.label)}</b>. Change something below and press <b>Run</b>.
+        The same pretend people are used every time, so any difference comes only from your change. All numbers are assumed until calibrated.</p>
+      <section class="grp"><h4>Ready-made examples</h4><div class="presets">${(spec.presets ?? []).map((p, i) => `
         <button class="preset ${p.run_id && p.base_id ? "ready" : ""}" data-i="${i}" title="${esc(p.note ?? "")}">
-          <b>${esc(p.name)}</b><span>${SCN[p.scenario] ?? p.scenario} · ${p.run_id && p.base_id ? "ready" : "not computed yet"}</span></button>`).join("")}
+          <b>${esc(p.name)}</b><span>${SCN[p.scenario] ?? p.scenario} · ${p.run_id && p.base_id ? "ready to view" : "not run yet — click to run"}</span></button>`).join("")}
         </div></section>
-      <section class="grp"><h4>Instant · no re-run</h4><p class="note">Time of day (timeline), playback speed (${"10× / 60× …"}) and
-        ${me.scenario === "normal_day" || ["facilities", "traffic"].includes(scenario) ? "the population slider (first N people)" :
-        "the view"} are on the player bar. ${["evacuation", "event", "class_change"].includes(scenario) ? "In this crowd simulation the population is part of the run (fewer people = less congestion), so change it below." : ""}</p></section>
-      <section class="grp"><h4>Settings</h4><div class="grid">${argHTML}</div></section>
+      <section class="grp"><h4>Change right away (no new run)</h4><p class="note">Use the bar at the bottom of the screen for the time of day, the play speed (10×, 60× …)
+        ${me.scenario === "normal_day" || ["facilities", "traffic"].includes(scenario) ? "and how many people are shown" : "and the view"}.
+        ${["evacuation", "event", "class_change"].includes(scenario) ? "Here the number of people decides how crowded it gets, so set it below and run again." : ""}</p></section>
+      <section class="grp"><h4>Starting setup</h4><div class="grid">${argHTML}</div></section>
       ${ctl}
       <div class="runbar">
         <div class="desc" id="wi-desc"></div>
         ${sc.preview ? "" : `<span class="eta">${sc.eta}</span>`}
-        <div class="seg mode" id="wi-mode" style="${sc.preview ? "" : "display:none"}" title="Fast Preview: coarser time step, approximate. Full Accuracy: final results.">
+        <div class="seg mode" id="wi-mode" style="${sc.preview ? "" : "display:none"}" title="Fast preview: about half the time, rough numbers. Full accuracy: slower, use these for decisions.">
           <button data-mode="full" class="on">Full accuracy <small>${sc.eta}</small></button>
           <button data-mode="preview">Fast preview <small>≈ ½ time</small></button></div>
-        <button class="btn" id="wi-run">Run what-if</button>
+        <button class="btn" id="wi-run">Run</button>
       </div>
       <div class="job" id="wi-job"></div>`);
 
@@ -273,20 +279,20 @@ export function setupWhatIf({ runs, runId, replay, params }) {
     function describe() {
       const { args, wi } = collect();
       const parts = [];
-      for (const [k, v] of Object.entries(args)) if (String(v) !== String(base[k] ?? "")) parts.push(`${k} ${short(String(v))}`);
+      for (const [k, v] of Object.entries(args)) if (String(v) !== String(base[k] ?? "")) parts.push(argTxt(k, v));
       if (wi.rain) parts.push("rain");
       for (const [b, v] of Object.entries(wi.offsets ?? {})) parts.push(`${short(b)} +${v} min`);
-      for (const [p, v] of Object.entries(wi.counters ?? {})) parts.push(`${p} ${v} counters`);
+      for (const [p, v] of Object.entries(wi.counters ?? {})) parts.push(`${p}: ${v} food counters`);
       for (const [p, v] of Object.entries(wi.seats ?? {})) parts.push(`${p} ${v} seats`);
       for (const g of wi.closed_gates ?? []) parts.push(`${short(g)} closed`);
       for (const [b, v] of Object.entries(wi.exit_delta ?? {})) parts.push(`${short(b)} ${v > 0 ? "+" : ""}${v} exit`);
-      if (wi.extra_shuttles) parts.push(`+${wi.extra_shuttles} shuttles`);
+      if (wi.extra_shuttles) parts.push(`+${wi.extra_shuttles} extra buses`);
       if (wi.no_campus_parking) parts.push("campus road closed to cars");
       if (wi.footbridge) parts.push("footbridge");
-      if (wi.gate_check != null) parts.push(`gate check ${wi.gate_check} s`);
-      if (wi.vph != null) parts.push(`${wi.vph} veh/h`);
+      if (wi.gate_check != null) parts.push(`security check ${wi.gate_check} s per car`);
+      if (wi.vph != null) parts.push(`${wi.vph} passing vehicles/hour`);
       $("#wi-desc").innerHTML = parts.length ? parts.map((p) => `<span class="chip">${esc(p)}</span>`).join("")
-        : `<span class="muted">No changes yet — this would re-run the baseline.</span>`;
+        : `<span class="muted">Nothing changed yet — this would repeat the starting run.</span>`;
     }
     describe();
 
@@ -327,46 +333,46 @@ export function setupWhatIf({ runs, runId, replay, params }) {
       $("#wi-run").disabled = false;
       if (j.state === "cancelled") { $("#wi-job").innerHTML = `<div class="err">Cancelled.</div>`; return; }
       if (j.state === "error") {
-        $("#wi-job").innerHTML = `<div class="err">Run failed: ${esc(j.error ?? "")}</div><div class="log mono">${log}</div>`;
+        $("#wi-job").innerHTML = `<div class="err">Something went wrong: ${esc(j.error ?? "")}</div><div class="log mono">${log}</div>`;
         return;
       }
       // done or cached: compare with the baseline (the preview baseline for a preview run)
       let base = j.base;
       if (baseJob) base = (await fetch(`/api/runs/${baseJob.id}`).then((r) => r.json())).run_id ?? null;
       const cmp = base && base !== j.run_id ? `&compare=${base}` : "";
-      $("#wi-job").innerHTML = `<div class="ok">${j.state === "cached" ? "Already simulated — loaded from the cache" :
+      $("#wi-job").innerHTML = `<div class="ok">${j.state === "cached" ? "Already run before — loaded instantly" :
           `Done in ${Math.round(j.seconds)} s`}: <b>${esc(j.run_id)}</b>${j.mode === "preview" ? ' <span class="chip warn">preview – approximate</span>' : ""}</div>
         <div class="log mono">${log}</div>
-        <div class="actions"><a class="btn" href="?scenario=${j.run_id}${cmp}">Open result ${cmp ? "& compare" : ""}</a></div>`;
+        <div class="actions"><a class="btn" href="?scenario=${j.run_id}${cmp}">See the result ${cmp ? "and compare" : ""}</a></div>`;
     }
   }
 
   // -------------------------------------------------------------- optimizer (Stage 9)
-  const fmtU = (v, unit) => (v == null ? "–" : unit === "s" ? mmss(v) : unit === "p/m2" ? `${v.toFixed(2)} p/m²` : fmt(Math.round(v)));
+  const fmtU = (v, unit) => (v == null ? "–" : unit === "s" ? mmss(v) : unit === "p/m2" ? `${v.toFixed(2)} people/m²` : fmt(Math.round(v)));
   const CAT = { free: "free", low: "low", medium: "medium", construction: "construction" };
   async function optimizeSheet() {
-    open(`<h3>Optimizer</h3><p class="lead">Loading…</p>`);
+    open(`<h3>Find the best change</h3><p class="lead">Loading…</p>`);
     spec = spec ?? await fetch("/api/whatif/spec").then((r) => (r.ok ? r.json() : null)).catch(() => null);
-    if (!spec) return open(`<h3>Optimizer</h3><p class="lead">Needs the local server: <span class="mono">.venv/bin/python scripts/serve.py</span>.</p>`);
+    if (!spec) return open(`<h3>Find the best change</h3><p class="lead">This needs the local server running: <span class="mono">.venv/bin/python scripts/serve.py</span>.</p>`);
     const O = spec.optimizer, metrics = O.metrics[scenario];
-    if (!metrics) return open(`<h3>Optimizer</h3><p class="lead">Pick an evacuation, event, class-change, canteen & library or
-      buses & parking run first — the optimizer improves one of those.</p>`);
+    if (!metrics) return open(`<h3>Find the best change</h3><p class="lead">First open a fire drill, event, class change, canteen & library or
+      buses & parking run — this tool improves one of those.</p>`);
     const args = scenario === "facilities" || !me.args ? (me.args ?? O.defaults[scenario]) : me.args;
     open(`
-      <h3>Optimizer</h3>
-      <p class="lead">Tests changes to <b>${esc(me.label.split(" · what-if")[0])}</b>, screens them
-        ${["evacuation", "event", "class_change"].includes(scenario) ? "in Fast Preview" : ""} in parallel, re-runs the best 3 in Full Accuracy
-        over several seeds and recommends one only if its gain is bigger than the seed-to-seed noise.</p>
+      <h3>Find the best change</h3>
+      <p class="lead">The computer tries many possible changes to <b>${esc(me.label.split(" · what-if")[0])}</b>
+        ${["evacuation", "event", "class_change"].includes(scenario) ? "with quick rough runs" : ""}, then re-checks the best 3 carefully, several times each.
+        It only suggests a change if it helps by more than the small random ups and downs between runs.</p>
       <div class="warnbox">Numbers are assumed until calibrated. <b>Recommendations are only as reliable as the assumed inputs.</b></div>
-      <section class="grp"><h4>Goal</h4><div class="grid">
-        <label class="fld"><span>Minimise</span><select id="op-metric">${metrics.map(([m, l]) => `<option value="${m}">${esc(l)}</option>`).join("")}</select></label>
-        <label class="fld"><span>Budget (screening runs)</span><input id="op-budget" type="number" min="5" max="200" value="${O.budget}"/></label>
-        <label class="fld"><span>Seeds per verified variant</span><input id="op-seeds" type="number" min="2" max="5" value="${O.seeds}"/></label>
+      <section class="grp"><h4>What should get better?</h4><div class="grid">
+        <label class="fld" style="grid-column: span 2"><span>Make this lower</span><select id="op-metric">${metrics.map(([m, l]) => `<option value="${m}">${esc(l)}</option>`).join("")}</select></label>
+        <label class="fld"><span>How many changes to try</span><input id="op-budget" type="number" min="5" max="200" value="${O.budget}"/></label>
+        <label class="fld"><span>Re-checks for each top change</span><input id="op-seeds" type="number" min="2" max="5" value="${O.seeds}"/></label>
       </div>
       <div class="chips" id="op-filter" style="margin-top:12px">${O.filters.map(([k, l], i) =>
         `<button class="pill keep ${i ? "" : "on"}" data-f="${k}">${l}</button>`).join("")}</div></section>
-      <div class="runbar"><div class="desc"><span class="muted">Baseline: ${esc(Object.entries(args).map(([k, v]) => `${k} ${v}`).join(" · "))}</span></div>
-        <button class="btn" id="op-run">Optimize</button></div>
+      <div class="runbar"><div class="desc"><span class="muted">Starting point: ${esc(Object.entries(args).map(([k, v]) => argTxt(k, v)).join(" · "))}</span></div>
+        <button class="btn" id="op-run">Find the best change</button></div>
       <div class="job" id="op-job"></div><div id="op-res"></div>`, true);
     let filter = "all";
     body.querySelectorAll("#op-filter .pill").forEach((b) => (b.onclick = () => {
@@ -394,7 +400,7 @@ export function setupWhatIf({ runs, runId, replay, params }) {
       if (j.state === "running") {
         $("#op-job").innerHTML = `<div class="prog"><span class="spin"></span><div class="pbar"><div style="width:${j.pct}%"></div></div>
           <b>${j.done}/${j.total}</b><button class="btn ghost small" id="op-cancel">Cancel</button></div>
-          <div class="phase">${esc(j.phase)} · ${j.pct}% of this phase</div>`;
+          <div class="phase">${esc(j.phase)} · ${j.pct}% of this step</div>`;
         $("#op-cancel").onclick = () => fetch("/api/optimize/cancel", { method: "POST" });
         return setTimeout(poll, 1500);
       }
@@ -408,28 +414,27 @@ export function setupWhatIf({ runs, runId, replay, params }) {
       const u = R.unit, b = R.baseline, rec = R.recommendation;
       const rows = [...R.verified.map((r) => ({ ...r, full: true })), ...R.screened.map((r) => ({ ...r, full: false }))];
       const verdict = (r) => !r.full ? (r.mode === "preview" ? `<span class="tagm pv">preview – approximate</span>`
-          : `<span class="tagm noise">screened · 1 seed</span>`) :
-        r.worse ? `<span class="tagm worse">worse</span>` : r.within_noise ? `<span class="tagm noise">within noise</span>` : `<span class="tagm real">real gain</span>`;
+          : `<span class="tagm noise">tried once</span>`) :
+        r.worse ? `<span class="tagm worse">makes it worse</span>` : r.within_noise ? `<span class="tagm noise">too small to trust</span>` : `<span class="tagm real">clear gain</span>`;
       const pct = (r) => r.pct == null ? "–" : `<span class="${r.pct < 0 ? "better" : r.pct > 0 ? "worse" : ""}">${r.pct > 0 ? "+" : ""}${r.pct.toFixed(1)}%</span>`;
       $("#op-res").innerHTML = `
-        ${rec ? `<div class="recbox"><div class="k">Recommended change · ${esc(rec.cost)}</div><b>${esc(rec.name)}</b>
-            <div class="big">${fmtU(b.full_mean, u)} → ${fmtU(rec.value, u)} <small>${rec.pct.toFixed(0)}% · range ${fmtU(rec.min, u)}–${fmtU(rec.max, u)} over ${rec.n_seeds} seeds</small></div>
+        ${rec ? `<div class="recbox"><div class="k">Our suggestion · ${esc(rec.cost)}</div><b>${esc(rec.name)}</b>
+            <div class="big">${fmtU(b.full_mean, u)} → ${fmtU(rec.value, u)} <small>${Math.abs(rec.pct).toFixed(0)}% better · stayed between ${fmtU(rec.min, u)} and ${fmtU(rec.max, u)} in ${rec.n_seeds} runs</small></div>
             <p>${esc(rec.sentence)}</p></div>`
-          : `<div class="recbox none"><div class="k">No recommendation</div><p>${esc(R.no_recommendation)}</p></div>`}
-        <div class="oneline" style="font-size:12px;color:var(--muted)">Minimise <b>${esc(R.metric_label)}</b> · ${R.runs_screening} screening runs
-          (${R.screen_mode === "preview" ? "Fast Preview" : "full"}${R.sampled ? ", variants randomly sampled to fit the budget" : ""}) + ${R.runs_verification} Full Accuracy runs ·
-          search filter: ${esc(R.cost_filter.replace("_", " "))} · baseline (Full, ${R.seeds} seeds) ${fmtU(b.full_mean, u)}
-          (${fmtU(b.full_min, u)}–${fmtU(b.full_max, u)}, noise ±${fmtU(b.noise_std, u)}) · ${Math.round(R.seconds)} s</div>
+          : `<div class="recbox none"><div class="k">No clear winner</div><p>${esc(R.no_recommendation)}</p></div>`}
+        <div class="oneline" style="font-size:12px;color:var(--muted)">Goal: lower <b>${esc(R.metric_label)}</b> · tried ${R.runs_screening} ${R.screen_mode === "preview" ? "quick rough" : ""} runs${R.sampled ? " (a random pick, to stay within the limit)" : ""}
+          + ${R.runs_verification} careful re-runs · today: ${fmtU(b.full_mean, u)} (${fmtU(b.full_min, u)}–${fmtU(b.full_max, u)};
+          it moves about ±${fmtU(b.noise_std, u)} between runs by chance) · took ${Math.round(R.seconds)} s</div>
         <div class="chips" id="op-view" style="margin:12px 0 4px"><span class="muted" style="font-size:11px">Show:</span>
-          <button class="pill keep on" data-v="all">All</button><button class="pill keep" data-v="no_construction">No construction</button>
-          <button class="pill keep" data-v="free">Timetable / free only</button></div>
-        <table class="kpis opt"><thead><tr><th>#</th><th>Variant</th><th>${esc(R.metric_label)}</th><th>vs baseline</th><th>Cost</th><th>Mode</th></tr></thead>
+          <button class="pill keep on" data-v="all">Any change</button><button class="pill keep" data-v="no_construction">No building work</button>
+          <button class="pill keep" data-v="free">Free changes only</button></div>
+        <table class="kpis opt"><thead><tr><th>#</th><th>Change</th><th>${esc(R.metric_label)}</th><th>vs today</th><th>Cost</th><th>How sure</th></tr></thead>
           <tbody>${rows.map((r, i) => `<tr data-cat="${r.category}"><td>${i + 1}</td>
             <td>${esc(r.name)}${r.full ? ` <small>(${fmtU(r.min, u)}–${fmtU(r.max, u)})</small>` : ""}</td>
             <td>${fmtU(r.value, u)}</td><td>${pct(r)}</td><td><span class="cost ${CAT[r.category]}">${esc(r.cost)}</span></td><td>${verdict(r)}</td></tr>`).join("")}</tbody></table>
         <div class="actions">
           <a class="btn ghost" href="../output/optimizer/${id}/table.csv" download="${id}.csv">Export CSV</a>
-          ${rec && rec.run_id && b.run_id ? `<a class="btn" href="?scenario=${rec.run_id}&compare=${b.run_id}">Compare baseline vs recommended</a>` : ""}</div>`;
+          ${rec && rec.run_id && b.run_id ? `<a class="btn" href="?scenario=${rec.run_id}&compare=${b.run_id}">Compare today vs suggestion</a>` : ""}</div>`;
       body.querySelectorAll("#op-view .pill").forEach((btn) => (btn.onclick = () => {
         body.querySelectorAll("#op-view .pill").forEach((x) => x.classList.toggle("on", x === btn));
         const v = btn.dataset.v;
@@ -446,7 +451,7 @@ export function setupWhatIf({ runs, runId, replay, params }) {
   bar.className = "glass actions-bar";
   bar.innerHTML = `<button id="btn-whatif"><svg viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>What-if</button>
     <button id="btn-compare"><svg viewBox="0 0 24 24"><path d="M5 20V10M12 20V4M19 20v-7"/></svg>Compare</button>
-    <button id="btn-optimize"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6L20 9.3l-4 4 1 5.7-5-2.8-5 2.8 1-5.7-4-4 5.4-.7z"/></svg>Optimize</button>`;
+    <button id="btn-optimize"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6L20 9.3l-4 4 1 5.7-5-2.8-5 2.8 1-5.7-4-4 5.4-.7z"/></svg>Best change</button>`;
   document.body.append(bar);
   if (me.mode === "preview") {                 // never let a preview pass as a final result
     const tag = document.createElement("div");

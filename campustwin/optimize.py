@@ -26,18 +26,18 @@ OUT = ROOT / "output/optimizer"
 
 # metric id -> (KPI key in metrics/compare.py, label, which variant families apply). Lower is better for all.
 METRICS = {
-    "evacuation": {"clear_time": ("t_total", "time for everyone to reach assembly points", ["exit_add", "exit_width"]),
-                   "door_wait": ("door_wait", "worst door wait", ["exit_add", "exit_width"])},
-    "event": {"peak_density": ("worst_density", "worst gate / path density", ["gate_shift", "gate_close", "gate_width"]),
-              "clear_time": ("egress_all", "time to clear the venue", ["gate_shift", "gate_close", "gate_width"])},
-    "class_change": {"path_density": ("path_peak", "peak path density (simulated)", ["offsets", "exit_add", "exit_width"]),
-                     "queue_time": ("door_wait_mean", "average door queue time", ["offsets", "exit_add", "exit_width"]),
-                     "corridor_density": ("corridor", "estimated average corridor density (estimate, not simulated)",
+    "evacuation": {"clear_time": ("t_total", "time until everyone is safe", ["exit_add", "exit_width"]),
+                   "door_wait": ("door_wait", "longest wait at a door", ["exit_add", "exit_width"])},
+    "event": {"peak_density": ("worst_density", "crowding at the worst gate or path", ["gate_shift", "gate_close", "gate_width"]),
+              "clear_time": ("egress_all", "time until everyone has left", ["gate_shift", "gate_close", "gate_width"])},
+    "class_change": {"path_density": ("path_peak", "crowding on the busiest path", ["offsets", "exit_add", "exit_width"]),
+                     "queue_time": ("door_wait_mean", "average wait at a door", ["offsets", "exit_add", "exit_width"]),
+                     "corridor_density": ("corridor", "corridor crowding (rough estimate only)",
                                           ["offsets", "exit_add", "exit_width"])},
-    "facilities": {"canteen_queue_time": ("canteen_wait", "average canteen queue time", ["counters", "offsets"]),
-                   "library_queue_time": ("lib_wait", "average library entry wait", ["library_gates", "offsets"])},
-    "traffic": {"gate_wait": ("gate_am", "average gate queue time (morning)", ["extra_shuttles", "gate_check"]),
-                "gate_queue": ("gate_queue_max", "longest gate queue (morning)", ["extra_shuttles", "gate_check"])},
+    "facilities": {"canteen_queue_time": ("canteen_wait", "average wait in the canteen line", ["counters", "offsets"]),
+                   "library_queue_time": ("lib_wait", "average wait to enter the library", ["library_gates", "offsets"])},
+    "traffic": {"gate_wait": ("gate_am", "average wait at the gate (morning)", ["extra_shuttles", "gate_check"]),
+                "gate_queue": ("gate_queue_max", "longest line of vehicles at the gate (morning)", ["extra_shuttles", "gate_check"])},
 }
 FILTERS = {"all": {"free", "low", "medium", "construction"}, "no_construction": {"free", "low", "medium"},
            "free_only": {"free"}}
@@ -78,15 +78,15 @@ def variants(scenario: str, metric: str, a: dict, campus: dict, cost_filter: str
         add("gate_width", f"Widen {short(g['name'])} to {w:g} m", {"gate_width": {g["name"]: w}}, f"gatew:{g['name']}")
     for p, n in a["facilities"]["canteen"]["counters"].items() if "counters" in fam else []:
         for k in V["counters"]["add"]:
-            add("counters", f"{p}: {n + k} counters (+{k})", {"counters": {p: n + k}}, f"counters:{p}")
+            add("counters", f"{p}: {k} more food counter{'s' if k > 1 else ''} ({n + k} in all)", {"counters": {p: n + k}}, f"counters:{p}")
     if "library_gates" in fam:
         n = a["facilities"]["library"]["entry_gates"]
         for k in V["library_gates"]["add"]:
-            add("library_gates", f"Library: {n + k} entry gates (+{k})", {"library_gates": n + k}, "libgates")
+            add("library_gates", f"Library: {k} more entry gate{'s' if k > 1 else ''} ({n + k} in all)", {"library_gates": n + k}, "libgates")
     for v in V["extra_shuttles"]["values"] if "extra_shuttles" in fam else []:
-        add("extra_shuttles", f"{v} extra shuttle buses", {"extra_shuttles": v}, "shuttles")
+        add("extra_shuttles", f"{v} extra buses", {"extra_shuttles": v}, "shuttles")
     for v in V["gate_check"]["values"] if "gate_check" in fam else []:
-        add("gate_check", f"Gate check {v:g} s per car", {"gate_check": v}, "gatecheck")
+        add("gate_check", f"Faster security check: {v:g} s per car", {"gate_check": v}, "gatecheck")
     return [v for v in out if v["category"] in FILTERS[cost_filter]]
 
 
@@ -142,7 +142,7 @@ def optimize(scenario: str, metric: str, a: dict, campus: dict, *, args: dict | 
     tested_all = len(singles) <= room
     if not tested_all:
         singles = rng.sample(singles, room)
-    entries = batch([req({})] + [req(v["wi"]) for v in singles], "screening single changes")
+    entries = batch([req({})] + [req(v["wi"]) for v in singles], "trying each change on its own")
     base = kpi(entries[0], key)
     rows = [{**v, "value": kpi(e, key), "mode": screen_mode, "run_id": e and e["id"]} for v, e in zip(singles, entries[1:])]
     runs_used = 1 + len(singles)
@@ -159,7 +159,7 @@ def optimize(scenario: str, metric: str, a: dict, campus: dict, *, args: dict | 
     combos = [combine(list(c)) for n in range(2, len(best) + 1) for c in itertools.combinations(best, n)]
     combos = combos[:max(0, budget - runs_used)]
     if combos and not cancelled():
-        ce = batch([req(c["wi"]) for c in combos], "screening combinations")
+        ce = batch([req(c["wi"]) for c in combos], "trying the best changes together")
         rows += [{**c, "value": kpi(e, key), "mode": screen_mode, "run_id": e and e["id"]} for c, e in zip(combos, ce)]
         runs_used += len(combos)
     for r in rows:
@@ -173,7 +173,7 @@ def optimize(scenario: str, metric: str, a: dict, campus: dict, *, args: dict | 
     vreq = [req({}, "full", s, s is None) for s in seed_list]
     for r in top:
         vreq += [req(r["wi"], "full", s, s is None) for s in seed_list]
-    ve = batch(vreq, "verifying the best in Full Accuracy") if top and not cancelled() else []
+    ve = batch(vreq, "re-checking the best changes carefully") if top and not cancelled() else []
     groups = [ve[i:i + len(seed_list)] for i in range(0, len(ve), len(seed_list))]
     base_vals = [kpi(e, key) for e in (groups[0] if groups else [])]
     base_vals = [v for v in base_vals if v is not None]
@@ -219,26 +219,27 @@ def fmt(v, unit):
     if unit == "s":
         return f"{int(v // 60)}:{int(round(v % 60)):02d}"
     if unit == "p/m2":
-        return f"{v:.2f} p/m²"
+        return f"{v:.2f} people/m²"
     return f"{v:,.0f}"
 
 
 def sentence(r: dict, label: str, unit: str, base: float) -> str:
     """One plain-language sentence a non-expert can read."""
-    return (f"{r['name']} ({r['cost']}) should bring the {label} down from {fmt(base, unit)} to about "
-            f"{fmt(r['value'], unit)} — {abs(r['pct']):.0f}% better (between {fmt(r['min'], unit)} and "
-            f"{fmt(r['max'], unit)} over {r['n_seeds']} simulation seeds).")
+    return (f"Our suggestion: {r['name']}. This should bring the {label} down from "
+            f"{fmt(base, unit)} to about {fmt(r['value'], unit)}, which is {abs(r['pct']):.0f}% better. We ran it "
+            f"{r['n_seeds']} times and it always stayed between {fmt(r['min'], unit)} and {fmt(r['max'], unit)}, "
+            f"so the gain is real. Cost: {r['cost']}.")
 
 
 def no_rec_sentence(verified: list[dict], label: str, unit: str, noise: float) -> str:
     if not verified:
-        return (f"No change improved the {label} in screening, so nothing was verified: the baseline is already the "
-                f"best of the options tried (within the search ranges in assumptions.yaml).")
+        return (f"None of the changes we tried made the {label} better. The current setup is already the best "
+                f"of these options.")
     if all(v.get("worse") for v in verified):
-        return f"Every verified change made the {label} worse in Full Accuracy. Keep the current setup."
+        return f"When checked carefully, every change made the {label} worse. Keep the current setup."
     b = verified[0]
-    return (f"No reliable improvement: the best change ({b['name']}) gives {fmt(b['value'], unit)}, which is within the "
-            f"seed-to-seed noise of the baseline (±{fmt(noise, unit)}). Treat it as 'no measurable effect'.")
+    return (f"No clear winner. The best change ({b['name']}) gave {fmt(b['value'], unit)}, but the result already "
+            f"moves by about ±{fmt(noise, unit)} from one run to the next, so this difference is too small to trust.")
 
 
 def csv_text(res: dict) -> str:
