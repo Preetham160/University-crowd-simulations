@@ -9,4 +9,5 @@ output/*
 data/sumo/
 
 # secrets (Stage 10 AI key) — never commit
-.env
+*.env
+.env.example
