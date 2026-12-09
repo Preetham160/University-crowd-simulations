@@ -23,18 +23,24 @@ Three.js static web viewer replaying exported trajectory JSON (WebSocket live on
 
 ## Folder layout
 ```
-config/assumptions.yaml   all assumed numbers (editable)
-data/                     OSM extract + zones.json (Stage 2)
-campustwin/               python package
-  config.py               loads assumptions.yaml
-  agents/ peds/ traffic/ metrics/ scenarios/
-scripts/                  runnable entry points (check_install, hello_*)
-web/                      static viewer (Stage 2+)
-output/                   run outputs (gitignored)
-tests/                    pytest
+config/assumptions.yaml     all assumed numbers (editable)
+data/campus_overrides.yaml  USER-EDITABLE: building use/storeys/capacity per OSM id, gates,
+                            assembly points, bus bay, extra (schematic) buildings
+data/osm/                   cached Overpass downloads (committed; ODbL attribution)
+data/campus.json            GENERATED campus model used by sims + viewer (committed)
+data/sumo/campus.net.xml    GENERATED SUMO network (gitignored)
+campustwin/                 python package
+  config.py  geo.py         assumptions loader; LocalFrame lat/lon <-> metres
+  campus/                   osm_fetch.py, build.py (-> campus.json), sumo_net.py (netconvert)
+  agents/ peds/ traffic/ metrics/ scenarios/   (later stages)
+scripts/                    check_install, hello_*, build_campus, serve
+web/                        index.html, css/app.css, js/main.js (UI) + js/scene.js (Three.js)
+output/                     run outputs (gitignored)
+tests/                      pytest
 ```
-Coordinates: one local metric frame (UTM 43N, origin at campus centroid) shared by SUMO,
-JuPedSim and the viewer.
+Coordinates: local metres, x = east, y = north of campus centre (13.1154027 N, 77.6357699 E),
+equirectangular (campustwin/geo.py). Three.js maps (x, y) -> (x, height, -y).
+SUMO net keeps its own UTM projection; convert via sumolib net.convertLonLat2XY.
 
 ## How to run
 ```bash
@@ -42,12 +48,14 @@ uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e . pyt
 .venv/bin/python scripts/check_install.py
 .venv/bin/python scripts/hello_sumo.py
 .venv/bin/python scripts/hello_jupedsim.py
+.venv/bin/python scripts/build_campus.py        # OSM -> data/campus.json + SUMO net (--refresh re-downloads)
+.venv/bin/python scripts/serve.py               # viewer at http://localhost:8000/web/  (?view=top)
 .venv/bin/python -m pytest -q
 ```
 
 ## Stage checklist
 - [x] 1. Plan + CLAUDE.md + scaffold + install check (SUMO & JuPedSim hello-world pass)
-- [ ] 2. REVA map import (Nominatim verify → OSM) → SUMO net + zones + 3D static viewer
+- [x] 2. REVA map import (Nominatim verify → OSM) → SUMO net + zones + 3D static viewer
 - [ ] 3. Agents + timetable + normal-day replay in viewer
 - [ ] 4. Evacuation scenario (JuPedSim) + metrics  ← user's priority
 - [ ] 5. Event/fest crowd + density danger flags
@@ -58,6 +66,15 @@ uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e . pyt
 - [ ] 10. Natural-language control (AI feature B) + live streaming
 - [ ] 11. Tests, README, validation vs benchmarks, calibration data list
 
+## Campus facts (Stage 2)
+- Nominatim: OSM way 353766456 "REVA University, Bellahalli Main Road, Kogilu" — 13.1 ha polygon.
+- OSM has 14 campus buildings (7 named). Uses of unnamed ones, hostels, main gate (NW gate to
+  Bellahalli Main Rd), assembly points, bus bay are ASSUMPTIONS in campus_overrides.yaml.
+- Total assumed capacity ~16k. SUMO net: 455 edges, 262 car/bus, 16 pedestrian-only.
+
 ## Notes / gotchas
 - SUMO flows: don't combine `end` + `number` with `period`.
 - JuPedSim pulls in PySide6/VTK (its optional visualiser) — large but harmless.
+- Viewer screenshot check: headless Chrome with `--use-angle=swiftshader --enable-unsafe-swiftshader
+  --virtual-time-budget=8000 --screenshot=...` works for WebGL.
+- Viewer labels are auto-decluttered by priority (scene.js `declutter`).

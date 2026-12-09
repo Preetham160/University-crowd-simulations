@@ -5,3 +5,5 @@ output/*
 !output/.gitkeep
 *.sqlite
 .DS_Store
+# SUMO net is rebuilt by scripts/build_campus.py
+data/sumo/

@@ -7,11 +7,15 @@
 
 campus:
   name: "REVA University, Rukmini Knowledge Park, Kattigenahalli, Yelahanka, Bengaluru"
-  # ASSUMPTION: approximate centre; to be VERIFIED via Nominatim in Stage 2.
-  center_lat: null
-  center_lon: null
-  # true until building footprints are confirmed from OSM / by the user.
-  schematic: true
+  # VERIFIED via Nominatim (2026-12-09): OSM way 353766456, amenity=university,
+  # "REVA University, Bellahalli Main Road, Kogilu, Bengaluru 562149".
+  osm_way_id: 353766456
+  center_lat: 13.1154027
+  center_lon: 77.6357699
+  bbox: [13.1133590, 77.6341566, 13.1177243, 77.6376010]   # south, west, north, east
+  # false: footprints come from OSM. Unnamed buildings' USES are still assumptions
+  # (see data/campus_overrides.yaml).
+  schematic: false
 
 population:
   # ASSUMPTION: default number of simultaneous agents on campus (slider range 200–5000).
@@ -69,3 +73,31 @@ timetable:
   break_minutes: 10
   lunch_start: "13:00"
   lunch_minutes: 45
+
+buildings:
+  # ASSUMPTION: storey height and default storeys when OSM has no building:levels.
+  level_height_m: 3.5
+  levels_if_unknown:
+    academic: 4
+    library: 3
+    admin: 3
+    canteen: 1
+    hostel: 5
+    staff_housing: 3
+    utility: 1
+    other: 2
+  # ASSUMPTION: share of gross floor area usable by people (rest = walls, stairs, toilets).
+  usable_floor_fraction: 0.6
+  # ASSUMPTION: floor area per occupant (m²) used to estimate capacity.
+  # Dining ~1.2 and library ~2.5 m²/person (common design guides). Academic uses ~4 m²
+  # per person of usable floor because only part of a block is classrooms (classrooms
+  # themselves are ~1.4–1.9 m²/student; labs, offices, corridors take the rest).
+  m2_per_person:
+    academic: 4.0
+    library: 2.5
+    admin: 10
+    canteen: 1.2
+    hostel: 12
+    staff_housing: 25
+    utility: 0      # 0 = not occupied
+    other: 10

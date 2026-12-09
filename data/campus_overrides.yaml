@@ -1,0 +1,60 @@
+# =====================================================================
+# CampusTwin — CAMPUS OVERRIDES (edit me, then run: python scripts/build_campus.py)
+#
+# Footprints come from OpenStreetMap. What OSM does NOT say (building use,
+# storeys, capacity, which gate is "main", assembly points, bus bay) is set
+# here. Every entry tagged ASSUMPTION is a guess until you confirm it.
+#
+# Coordinates are LOCAL METRES: x = east, y = north of the campus centre
+# (13.1154027 N, 77.6357699 E). Hover the 3D viewer to read x/y anywhere.
+#
+# Building types: academic, library, admin, canteen, hostel, staff_housing,
+#                 utility, other
+# =====================================================================
+
+buildings:            # keyed by OSM way id
+  362345636: {type: academic}                       # Main Block (OSM name, 8 levels in OSM)
+  1427144680: {type: academic}                      # Swami Vivekananda Block (OSM, 8 levels)
+  363368972: {type: academic}                       # Science Block (OSM name)
+  363368963: {type: library}                        # REVA University Library (OSM)
+  1427144683: {type: admin}                         # Admin Block (OSM name)
+  363368959: {type: staff_housing}                  # Staff Quarters (OSM name)
+  362345292: {type: utility}                        # Sewage Treatment Plant (OSM)
+  1453040559: {type: canteen, name: "Reva Canteen"} # contains OSM node "Reva canteen"
+  1453040558: {type: other, name: "Karnataka Bank"} # contains OSM node "Karnataka Bank"
+  # --- ASSUMPTIONS below: OSM has no name/use for these ---
+  363368968: {type: hostel, name: "Girls Hostel 1 (assumed)", assumed: true}  # next to OSM "Girls Hostel 1 Entrance Gate"
+  363368965: {type: hostel, name: "Girls Hostel annex A (assumed)", assumed: true}
+  363368957: {type: hostel, name: "Girls Hostel annex B (assumed)", assumed: true}
+  1453040555: {type: academic, name: "East Block (unnamed in OSM)", assumed: true}
+  1453040557: {type: academic, name: "Central Block (unnamed in OSM)", assumed: true}
+  # Example edits:
+  # 1453040555: {type: academic, name: "C.V. Raman Block", levels: 6, capacity: 1800}
+  # 1453040557: {exclude: true}          # drop a building from the simulation
+
+# Buildings missing from OSM: add them here (marked "schematic" in the viewer).
+extra_buildings: []
+  # - {name: "New Block", type: academic, levels: 5, center: [60, -40], size: [40, 20], rotation_deg: 0}
+  # - {name: "Hostel 2", type: hostel, levels: 6, footprint: [[0,0],[30,0],[30,15],[0,15]]}
+
+gates:                # keyed by OSM node id
+  3669882341: {name: "Main Gate (assumed)", main: true, assumed: true}  # unnamed OSM gate on the road to Bellahalli Main Road
+  11027573765: {name: "Back Gate"}                                      # OSM name
+  11395683786: {name: "West Gate (unnamed in OSM)", assumed: true}
+  3666719649: {name: "Girls Hostel 1 Entrance Gate", internal: true}    # OSM name; inner gate
+
+# ASSUMPTION: emergency assembly points (open ground inside campus). Replace with REVA's official ones.
+assembly_points:
+  - {name: "AP-1 Stadium", center: [38, 155], radius: 35}
+  - {name: "AP-2 Central Lawn", center: [-57, 11], radius: 30}
+  - {name: "AP-3 North Lawn", center: [-62, 116], radius: 25}
+  - {name: "AP-4 South Lawn", center: [-106, -139], radius: 18}
+
+# ASSUMPTION: bus bay location (on Bellahalli Main Road near the main gate).
+bus_bay: {name: "Bus Bay (assumed)", center: [-190, 190], size: [60, 10], rotation_deg: 90}
+
+# ASSUMPTION: point venues that OSM marks as nodes only (no footprint).
+point_venues:
+  13325810056: {type: food, name: "REVA Food Court", capacity: 300, assumed_capacity: true}
+  3666723647: {type: food, name: "TFC", capacity: 60, assumed_capacity: true}
+  7579683218: {type: clinic, name: "Reva Health Centre"}
