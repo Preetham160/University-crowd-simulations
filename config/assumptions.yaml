@@ -270,3 +270,34 @@ preview:
 runs:
   max_parallel: 9             # at most cores - 1 simulations at once (this Mac: 10 cores)
   ui_parallel: 1              # what-if runs started from the viewer run one at a time (queued)
+
+presets:
+  # Demo what-ifs (Stage 8), pre-computed in Full Accuracy by scripts/run_presets.py and cached. Each opens
+  # as "baseline vs preset" in the comparison view. Values are ASSUMPTIONS like every other what-if.
+  - name: "Gate blocked"
+    scenario: event
+    args: {venue: "Stadium", attendance: 3000, start: "18:00"}
+    whatif: {closed_gates: ["Main Gate (assumed)"]}
+    note: "Main Gate shut during the fest. (A lunch-time block changes nothing yet: the day plan has no
+      off-campus lunch trips, so no one uses the gates at lunch — ASSUMPTION to revisit.)"
+  - name: "Staggered +5 min"
+    scenario: class_change
+    args: {period: 3, agents: 5000}
+    whatif: {offsets: {"Swami Vivekananda Block": 5, "Science Block": 5, "Central Block (unnamed in OSM)": 5}}
+    note: "Three of the five departments start period 3 five minutes later."
+  - name: "Exam season"
+    scenario: facilities
+    args: {agents: 5000, source: "normal_day_exam"}
+    baseline_args: {agents: 5000, source: "normal_day"}
+    whatif: {}
+    note: "Exam-season day (more library, longer stays) vs a normal day."
+  - name: "Rain"
+    scenario: class_change
+    args: {period: 3, agents: 5000}
+    whatif: {rain: true}
+    note: "Rain during the period-3 change: faster walking, more people stay indoors."
+  - name: "Rain at lunch"
+    scenario: facilities
+    args: {agents: 5000, source: "normal_day"}
+    whatif: {rain: true}
+    note: "Rainy day: fewer people on the lawns, more in the canteens and library."

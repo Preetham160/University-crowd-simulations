@@ -125,3 +125,28 @@ def curve(scenario: str, r: dict) -> dict | None:
         t, v, _ = _walking(r)
         return {"label": "People walking", "unit": "", "t": t, "v": v}
     return None
+
+
+def curves(scenario: str, r: dict) -> list[dict]:
+    """Charts over time for the before/after view: the main curve plus a second one where useful."""
+    out = [curve(scenario, r)]
+    s = r.get("series", {})
+    if scenario == "evacuation":
+        t, v = _thin(s["t"], s["max_density"])
+        out.append({"label": "Peak outdoor density", "unit": "p/m2", "t": t, "v": v})
+    elif scenario == "event":
+        t, v = _thin(s["t"], s["moving"])
+        out.append({"label": "People walking (arriving / leaving)", "unit": "", "t": t, "v": v})
+    elif scenario == "class_change":
+        t, v = _thin(s["t"], s["path_max_density"])
+        out.append({"label": "Peak path density", "unit": "p/m2", "t": t, "v": v})
+    elif scenario == "facilities":
+        lib = [f for f in r["facilities"] if f["kind"] != "food"]
+        if lib:
+            n = len(lib[0]["series"]["present"])
+            t, v = _thin([r["d0"] + k * r["bin"] for k in range(n)], [sum(f["series"]["present"][k] for f in lib) for k in range(n)])
+            out.append({"label": "People in the library", "unit": "", "t": t, "v": v})
+    elif scenario == "traffic":
+        t, v = _thin(r["am"]["series"]["t"] + r["pm"]["series"]["t"], r["am"]["series"]["walkers"] + r["pm"]["series"]["walkers"])
+        out.append({"label": "People walking on the road (riders, drivers)", "unit": "", "t": t, "v": v})
+    return [c for c in out if c]

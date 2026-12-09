@@ -55,7 +55,8 @@ campustwin/                 python package
                             (live occupancy), gate check stop, through traffic, SUMO pedestrians; NetGeo
 scripts/                    check_install, hello_*, build_campus, run_normal_day, run_evacuation, run_event,
                             run_class_change, run_facilities, run_traffic, reindex (KPIs + cache keys for old
-                            runs), profile_run (cProfile by phase), serve (static + /api/whatif/spec + /api/runs)
+                            runs), profile_run (cProfile by phase), run_presets (demo presets, cached),
+                            serve (static + /api/whatif/spec + /api/runs [+ /<job>, /<job>/cancel])
 web/                        index.html, css/app.css
   js/main.js                core: load run, scenario picker, layers, info panel, player, picking
   js/scene.js               Three.js scene (sky, trees, facades, labels, cameras, focusPoint)
@@ -90,6 +91,7 @@ uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e . pyt
 .venv/bin/python scripts/run_class_change.py --whatif '{"rain": true, "exit_delta": {"Main Block": 1}}'  (any run_*)
 .venv/bin/python scripts/run_event.py --mode preview [--no-frames] [--seed 9]   # Fast Preview / metrics only
 .venv/bin/python scripts/reindex.py             # recompute KPIs + cache keys in output/runs/index.json
+.venv/bin/python scripts/run_presets.py         # pre-compute the demo presets + baselines (parallel, cached)
 .venv/bin/python scripts/serve.py               # viewer at http://localhost:8000/web/ (+ what-if API)
                                                 # URL opts: ?scenario=<run id> &t=12:05|<sec> &view=top &play
                                                 #           &compare=<before run id> &whatif
@@ -213,6 +215,21 @@ Stage 4 (JuPedSim) will need per-frame trajectories instead -> add a second, fra
 - Checked: facilities Reva 10 / TFC 3 counters -> avg canteen queue 10:03 -> 9:40. Class change rain + Main Block
   +1 exit -> late 209 -> 204, crowding-late 89 -> 68, peak walking 948 -> 791. Evacuation 1500 Main Block +1
   exit -> all safe 9:46 -> 9:13, worst door wait 3:12 -> 2:27 (but all out of buildings +0:23: doors reassigned).
+
+## What-if features (Stage 8 part B)
+- Instant (player bar, no re-run): time of day, playback speed, population slider (normal-day based views:
+  normal day, canteen & library, traffic). Crowd runs (evacuation/event/class change): population is a run
+  setting (fewer people = less congestion) -> re-run control in the what-if sheet.
+- Re-run controls: see Stage 8 above. Server (serve.py + runner.Queue): POST /api/runs -> job with pct + phase
+  (from '@@progress' lines), cancel, queue (runs.ui_parallel, default 1; runs.max_parallel for batches).
+- Presets (assumptions `presets`, pre-computed by run_presets.py, Full Accuracy, cached; sheet shows "ready"):
+  Gate blocked (event, Main Gate shut — a LUNCH block has no effect yet because the plan has no off-campus
+  lunch trips, so nobody crosses a gate at lunch: ASSUMPTION to revisit), Staggered +5 min (class change:
+  SV/Science/Central +5 -> late 209 -> 340, peak walking 948 -> 708), Exam season (canteen & library vs
+  normal day), Rain (class change), Rain at lunch (canteen & library).
+- Compare: headline-metric one-liner ("After is worse by 63% on late for class (209 -> 340), but better on
+  ..."), verdict cards, KPI difference table, 2 charts over time per scenario (compare.curves; index "curves").
+  Notice "Numbers are assumed until calibrated" stays above the sheets.
 
 ## Run speed (Stage 8 part A)
 - Profiled by phase (cProfile can't see inside JuPedSim/SUMO C++ -> PH.lap timers; every run prints the table).

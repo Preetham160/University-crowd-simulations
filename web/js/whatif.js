@@ -10,6 +10,8 @@ const hhmm = (s) => `${String(Math.floor(s / 3600) % 24).padStart(2, "0")}:${Str
 const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const short = (s) => s.replace(/ \((assumed|unnamed in OSM)\)/, "");
+const SCN = { normal_day: "Normal day", evacuation: "Evacuation", event: "Event", class_change: "Class change",
+  facilities: "Canteen & library", traffic: "Buses & parking" };
 
 /** KPI value -> text by unit. */
 function show(v, unit) {
@@ -61,6 +63,15 @@ export function setupWhatIf({ runs, runId, replay, params }) {
     });
     const best = rows.filter((r) => r.cls === "better").sort((x, y) => y.rel - x.rel)[0];
     const worst = rows.filter((r) => r.cls === "worse").sort((x, y) => y.rel - x.rel)[0];
+    // one-line summary on the headline metric (the first KPI of the scenario)
+    const head = rows.find((r) => r.k.better !== "none");
+    const pctTxt = head && head.k.v ? Math.abs((100 * (head.kb.v - head.k.v)) / head.k.v).toFixed(0) : 0;
+    const line = !head || head.cls === "same" ? `No change in <b>${head?.k.label ?? "the headline metric"}</b>.`
+      : `After is <b class="${head.cls}">${head.cls === "better" ? "better" : "worse"} by ${pctTxt}%</b> on <b>${head.k.label.toLowerCase()}</b>
+         (${show(head.k.v, head.k.unit)} → ${show(head.kb.v, head.k.unit)})${head.cls === "better"
+           ? (worst ? `, but worse on ${worst.k.label.toLowerCase()}` : "") : (best ? `, but better on ${best.k.label.toLowerCase()}` : "")}.`;
+    const cA = A.curves ?? (A.curve ? [A.curve] : []), cB = B.curves ?? (B.curve ? [B.curve] : []);
+    const pairs = cA.map((c, i) => [c, cB.find((x) => x.label === c.label) ?? cB[i]]).filter(([x, y]) => x && y);
     open(`
       <h3>Before / after</h3>
       <p class="lead">Same synthetic people, same random draws — only the what-if differs. All numbers are assumed until calibrated.</p>
@@ -75,6 +86,7 @@ export function setupWhatIf({ runs, runId, replay, params }) {
         Accuracy before relying on the numbers.</div>` : ""}
       ${B.whatif || A.whatif ? `<div class="changes">${[["Before", A], ["After", B]].filter(([, r]) => r.whatif)
         .map(([w, r]) => `<span class="chip">${w}: ${esc(r.label.split("what-if: ")[1] ?? "")}</span>`).join("")}</div>` : ""}
+      <div class="oneline">${line}</div>
       <div class="verdict">
         ${best ? `<div class="v better"><div class="k">Biggest improvement</div><b>${best.k.label}</b><span>${best.txt}</span></div>` : ""}
         ${worst ? `<div class="v worse"><div class="k">Biggest trade-off</div><b>${worst.k.label}</b><span>${worst.txt}</span></div>` : ""}
@@ -85,14 +97,14 @@ export function setupWhatIf({ runs, runId, replay, params }) {
         <tbody>${rows.map(({ k, kb, txt, cls }) => `<tr><td>${k.label}</td><td>${show(k.v, k.unit)}</td>
           <td>${show(kb.v, k.unit)}</td><td class="${cls}">${txt}</td></tr>`).join("")}</tbody>
       </table>
-      ${A.curve && B.curve ? `<div class="chart"><div class="hd"><b>${A.curve.label}</b><span>
+      <div class="charts">${pairs.map(([c], i) => `<div class="chart"><div class="hd"><b>${c.label}</b><span>
         <span class="key" style="--c:#8b94ab">before</span><span class="key" style="--c:#4fe3c1">after</span></span></div>
-        <canvas id="cmp-ch"></canvas><div class="axis" id="cmp-ax"></div></div>` : ""}
+        <canvas id="cmp-ch${i}"></canvas><div class="axis" id="cmp-ax${i}"></div></div>`).join("")}</div>
       <div class="actions"><a class="btn ghost" href="?scenario=${A.id}">Open “before”</a>
         <a class="btn" href="?scenario=${B.id}&compare=${A.id}">Open “after”</a></div>`);
     $("#cmp-a").onchange = (e) => compare(e.target.value, bId);
     $("#cmp-b").onchange = (e) => compare(aId, e.target.value);
-    if (A.curve && B.curve) requestAnimationFrame(() => drawCurves($("#cmp-ch"), $("#cmp-ax"), A.curve, B.curve));
+    requestAnimationFrame(() => pairs.forEach(([a, b], i) => drawCurves($(`#cmp-ch${i}`), $(`#cmp-ax${i}`), a, b)));
   }
 
   function drawCurves(cv, ax, a, b) {
@@ -183,7 +195,14 @@ export function setupWhatIf({ runs, runId, replay, params }) {
     open(`
       <h3>What-if</h3>
       <p class="lead">Starts from <b>${esc(me.label)}</b>. Change anything below and run a new simulation —
-        the same synthetic people and random draws, so differences come from your change. Playback speed is on the player bar.</p>
+        the same synthetic people and random draws, so differences come from your change. All numbers are assumed until calibrated.</p>
+      <section class="grp"><h4>Presets · pre-computed</h4><div class="presets">${(spec.presets ?? []).map((p, i) => `
+        <button class="preset ${p.run_id && p.base_id ? "ready" : ""}" data-i="${i}" title="${esc(p.note ?? "")}">
+          <b>${esc(p.name)}</b><span>${SCN[p.scenario] ?? p.scenario} · ${p.run_id && p.base_id ? "ready" : "not computed yet"}</span></button>`).join("")}
+        </div></section>
+      <section class="grp"><h4>Instant · no re-run</h4><p class="note">Time of day (timeline), playback speed (${"10× / 60× …"}) and
+        ${me.scenario === "normal_day" || ["facilities", "traffic"].includes(scenario) ? "the population slider (first N people)" :
+        "the view"} are on the player bar. ${["evacuation", "event", "class_change"].includes(scenario) ? "In this crowd simulation the population is part of the run (fewer people = less congestion), so change it below." : ""}</p></section>
       <section class="grp"><h4>Settings</h4><div class="grid">${argHTML}</div></section>
       ${ctl}
       <div class="runbar">
@@ -195,6 +214,15 @@ export function setupWhatIf({ runs, runId, replay, params }) {
         <button class="btn" id="wi-run">Run what-if</button>
       </div>
       <div class="job" id="wi-job"></div>`);
+
+    // presets: open the cached comparison, or compute preset + baseline now
+    body.querySelectorAll(".preset").forEach((el) => (el.onclick = async () => {
+      const p = spec.presets[+el.dataset.i];
+      if (p.run_id && p.base_id) { location.search = `?scenario=${p.run_id}&compare=${p.base_id}`; return; }
+      baseJob = (await post({ scenario: p.scenario, args: p.baseline_args ?? p.args, whatif: {}, label: `${p.name} (baseline)` })).j;
+      const { j } = await post({ scenario: p.scenario, args: p.args, whatif: p.whatif ?? {}, label: p.name });
+      poll(j.id);
+    }));
 
     // interactions
     body.querySelectorAll(".tg").forEach((el) => (el.onclick = () => { el.classList.toggle("on"); describe(); }));

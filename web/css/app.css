@@ -342,3 +342,18 @@ table.kpis { width: 100%; border-collapse: collapse; margin-top: 10px; font-vari
 .warnbox { margin-top: 12px; padding: 10px 12px; border-radius: 12px; font-size: 12px; color: #ffd28a;
   background: rgba(255,181,71,.1); border: 1px solid rgba(255,181,71,.35); }
 .notice.preview-tag { top: 100px; color: #ffd28a; border-color: rgba(255,181,71,.7); background: rgba(60,40,6,.85); }
+.presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
+.preset { text-align: left; font: inherit; color: var(--text); cursor: pointer; padding: 10px 12px; border-radius: 12px;
+  background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.07); transition: all .2s; }
+.preset:hover { border-color: rgba(124,156,255,.5); background: rgba(124,156,255,.08); }
+.preset b { display: block; font-size: 13px; }
+.preset span { font-size: 11px; color: var(--muted); }
+.preset.ready span::before { content: "● "; color: #3ddc84; }
+.oneline { margin-top: 16px; font-size: 15px; line-height: 1.5; }
+.oneline b.better { color: #3ddc84; } .oneline b.worse { color: #ff7a7a; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; }
+.sheet .charts .chart canvas { height: 150px; }
+/* the assumption notice stays visible above the what-if / compare sheets */
+.notice:not(.alert):not(.preview-tag) { z-index: 40; }
+.sheet-wrap { padding-top: 64px; }
+.sheet { max-height: calc(100vh - 100px); }

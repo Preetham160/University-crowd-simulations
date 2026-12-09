@@ -53,3 +53,18 @@ def test_normal_day_kpis_and_curve():
     c = curve("normal_day", r)
     assert k["trips"]["v"] == len(r["trips"]) // 4 and k["peak_walking"]["v"] == max(c["v"]) > 0
     assert all(x["better"] in ("lower", "higher", "none") for x in k.values())
+
+
+def test_presets_are_valid_requests():
+    from campustwin import runner
+    for pr in A["presets"]:
+        run, base = whatif.preset_requests(pr)
+        assert run["scenario"] in whatif.SCENARIOS and base["whatif"] == {}
+        assert run["mode"] == base["mode"] == "full"                       # demos are Full Accuracy
+        assert runner.key(run) != runner.key(base)                         # a preset differs from its baseline
+
+
+def test_curves_have_matching_lengths():
+    from campustwin.metrics.compare import curves
+    for c in curves("normal_day", run_normal_day(300)):
+        assert len(c["t"]) == len(c["v"]) > 0

@@ -7,7 +7,7 @@ folder is gone are dropped; the plain normal day is always listed.
 import json
 
 from campustwin import runner
-from campustwin.metrics.compare import curve, kpis
+from campustwin.metrics.compare import curves, kpis
 from campustwin.whatif import RUNS
 
 
@@ -32,7 +32,8 @@ for e in idx:
         print(f"drop  {e['id']} (no replay)")
         continue
     r = json.loads(rp.read_text())
-    e["kpis"], e["curve"] = kpis(e["scenario"], r), curve(e["scenario"], r)
+    e["kpis"], e["curves"] = kpis(e["scenario"], r), curves(e["scenario"], r)
+    e.pop("curve", None)                                  # pre-Stage-8B single curve
     e.setdefault("args", args_from_meta(e["scenario"], r["meta"]))
     wi = r["meta"].get("whatif")
     if wi and "whatif" not in e:

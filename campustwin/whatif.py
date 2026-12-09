@@ -146,14 +146,14 @@ def register(rid: str, scenario: str, label: str, result: dict, args: dict, wi: 
              mode: str = "full", seed: int | None = None, hidden: bool = False):
     """Add / replace the run in output/runs/index.json with its KPIs and main curve (for comparisons).
     hidden = metrics-only run (optimizer screening): kept for comparisons, not shown in the picker."""
-    from campustwin.metrics.compare import curve, kpis
+    from campustwin.metrics.compare import curves, kpis
     f = RUNS / "index.json"
     idx = json.loads(f.read_text()) if f.exists() else []
     label += f" · what-if: {describe(wi)}" if wi else ""
     label += f" · seed {seed}" if seed is not None and rid.find(f"-s{seed}") >= 0 else ""
     label += " · preview – approximate" if mode == "preview" else ""
     entry = {"id": rid, "scenario": scenario, "label": label, "mode": mode, "seed": seed,
-             "args": args, "kpis": kpis(scenario, result), "curve": curve(scenario, result)}
+             "args": args, "kpis": kpis(scenario, result), "curves": curves(scenario, result)}
     if hidden:
         entry["hidden"] = True
     if wi:
@@ -207,7 +207,22 @@ def spec(a: dict) -> dict:
             "traffic": {"vph": a["traffic"]["background_vph_per_direction"], "gate_check": a["traffic"]["gate_check_s"]["car"]},
             "population": a["population"], "rain": a["rain"],
         },
+        "presets": [{**pr, **preset_runs(pr)} for pr in a.get("presets", [])],
     }
+
+
+def preset_requests(pr: dict) -> tuple[dict, dict]:
+    """(preset request, baseline request) of a preset, both Full Accuracy."""
+    from campustwin import runner
+    return (runner.request(pr["scenario"], pr["args"], pr.get("whatif")),
+            runner.request(pr["scenario"], pr.get("baseline_args", pr["args"]), {}))
+
+
+def preset_runs(pr: dict) -> dict:
+    """Run ids of a preset and its baseline if they are already simulated (cache), else None."""
+    from campustwin import runner
+    run, base = preset_requests(pr)
+    return {"run_id": runner.cached(run), "base_id": runner.cached(base)}
 
 
 def command(scenario: str, args: dict, wi: dict) -> list[str]:
