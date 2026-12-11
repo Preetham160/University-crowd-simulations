@@ -71,9 +71,9 @@ export function setup(ctx) {
     layers: [["people", "People", crowd.mesh], ["heat", "Density heatmap", crowd.heat], ["markers", "Venue, gates & hotspots", markers]],
     population: null,
     legendHTML: `
-      <li><span class="sw" style="background:#5b99ff;color:#5b99ff"></span>Free flow (&lt; ${thr.warn / 2} p/m²)<span class="n" id="pl-move">0</span></li>
-      <li><span class="sw" style="background:#ffc040;color:#ffc040"></span>Dense (≥ ${thr.warn / 2} p/m²)</li>
-      <li><span class="sw" style="background:#ff4d3a;color:#ff4d3a"></span>Critical (≥ ${thr.warn} p/m²)</li>
+      <li><span class="sw" style="background:#5b99ff;color:#5b99ff"></span>Room to move (&lt; ${thr.warn / 2} people per m²)<span class="n" id="pl-move">0</span></li>
+      <li><span class="sw" style="background:#ffc040;color:#ffc040"></span>Crowded (≥ ${thr.warn / 2} people per m²)</li>
+      <li><span class="sw" style="background:#ff4d3a;color:#ff4d3a"></span>Very crowded (≥ ${thr.warn} people per m²)</li>
       <li><span class="sw" style="background:#b18cff;color:#b18cff"></span>In the venue<span class="n" id="pl-venue">0</span></li>`,
     update: (T, scale) => crowd.update(T, scale),
 
@@ -91,7 +91,7 @@ export function setup(ctx) {
       </div>
       <div class="result ${m.worst.level}">
         <div><div class="k">Worst crowding · ${m.worst.where}</div>
-          <div class="big">${m.worst.density} <small>p/m²</small> ${flag(m.worst.level, LEVEL_TXT[m.worst.level])}</div></div>
+          <div class="big">${m.worst.density} <small>people per m²</small> ${flag(m.worst.level, LEVEL_TXT[m.worst.level])}</div></div>
         <div class="mini">
           <span>Venue front <b class="lvl-${m.venue_level}">${m.venue_peak_density}</b></span><span>Venue mean <b>${m.venue_mean_density}</b></span>
           <span>Paths peak <b class="lvl-${m.path_level}">${m.path_peak_density}</b></span><span>Last arrival <b>${m.last_arrival}</b></span>
@@ -107,16 +107,16 @@ export function setup(ctx) {
         <div class="row" data-xy="${g.xy}"><span class="sw" style="background:#${LVL_COL[g.level].toString(16).padStart(6, "0")}"></span>
           <div class="meta"><div style="display:flex;gap:8px"><span class="nm">${g.name.replace(" (assumed)", "").replace(" (unnamed in OSM)", "")} · ${g.width_m} m*</span>
             <span class="cap">${fmt(g.people)} ppl</span></div>
-            <div class="sub">peak <b class="lvl-${g.level}">${g.peak_density} p/m²</b> · ${g.peak_flow_per_min}/min (${g.peak_specific_flow} p/m/s) · clear ${mmss(g.egress_clear_s)}</div></div></div>`).join("")}
+            <div class="sub">peak <b class="lvl-${g.level}">${g.peak_density} people per m²</b> · ${g.peak_flow_per_min}/min (${g.peak_specific_flow} p/m/s) · clear ${mmss(g.egress_clear_s)}</div></div></div>`).join("")}
       </div>
       <h2 style="margin-top:18px">Crowding hotspots</h2>
       <div class="list" style="margin-top:0">${replay.hotspots.slice(0, 5).map((h) => `
         <div class="row" data-xy="${h.xy}"><span class="sw" style="background:#${LVL_COL[h.level].toString(16).padStart(6, "0")}"></span>
-          <span class="nm">Path near ${h.near}</span><span class="cap"><b class="lvl-${h.level}">${h.peak}</b> p/m² @ ${hhmm(h.t)}</span></div>`).join("") ||
-        `<div class="row"><span class="nm" style="color:var(--muted)">No path reached ${thr.warn * 0.75} p/m²</span></div>`}
+          <span class="nm">Path near ${h.near}</span><span class="cap"><b class="lvl-${h.level}">${h.peak}</b> people per m² @ ${hhmm(h.t)}</span></div>`).join("") ||
+        `<div class="row"><span class="nm" style="color:var(--muted)">No path reached ${thr.warn * 0.75} people per m²</span></div>`}
       </div>
       <div class="foot"><b>*</b> ${meta.note} Venue ${fmt(m.venue_area_m2)} m² holds ~${fmt(m.venue_room_at_assumed_density)} at the assumed packing.
-        Thresholds: warn ${thr.warn}, danger ${thr.danger} p/m² (assumptions.yaml).</div>`,
+        Thresholds: warn ${thr.warn}, danger ${thr.danger} people per m² (assumptions.yaml).</div>`,
 
     bindSummary() {
       $("#info").querySelectorAll("[data-xy]").forEach((r) => (r.onclick = () => view.focusPoint(...r.dataset.xy.split(",").map(Number))));
@@ -130,11 +130,11 @@ export function setup(ctx) {
       $("#pl-venue").textContent = fmt(st.parked);
       const alert = $("#alert");
       alert.className = `notice alert ${lv}`;
-      alert.innerHTML = lv === "ok" ? "" : `<span class="dot"></span>${lv === "danger" ? "DANGER" : "High density"}: ${st.maxDensity.toFixed(1)} p/m²`;
+      alert.innerHTML = lv === "ok" ? "" : `<span class="dot"></span>${lv === "danger" ? "DANGER – too crowded" : "Very crowded"}: ${st.maxDensity.toFixed(1)} people per m²`;
       if (panel !== "summary") return;
       $("#v-in").textContent = fmt(st.parked);
       $("#v-move").textContent = fmt(st.moving);
-      $("#v-dens").innerHTML = `<span class="lvl-${lv}">${st.maxDensity.toFixed(2)}</span><small>p/m²</small>`;
+      $("#v-dens").innerHTML = `<span class="lvl-${lv}">${st.maxDensity.toFixed(2)}</span><small>people per m²</small>`;
       $("#v-left").textContent = fmt(left);
       const pos = (s) => (T - s.t0) / (s.dt * Math.max(1, s.n - 1));
       drawArea($("#ch-in"), [[sIn("in_venue"), "#b18cff"], [sIn("moving"), "#4fe3c1"]], N, pos(seg[0]));

@@ -211,12 +211,18 @@ def register(rid: str, scenario: str, label: str, result: dict, args: dict, wi: 
     label += " · preview – approximate" if mode == "preview" else ""
     entry = {"id": rid, "scenario": scenario, "label": label, "mode": mode, "seed": seed,
              "args": args, "kpis": kpis(scenario, result), "curves": curves(scenario, result)}
+    if not hidden:                                       # Stage 12 addendum: everyday-words summary + map callouts
+        entry["plain"] = plain_for(scenario, result, args)
     if hidden:
         entry["hidden"] = True
     if wi:
         entry["whatif"], entry["base"] = wi, base
     with locked("index"):
         idx = json.loads(f.read_text()) if f.exists() else []
+        old = next((x for x in idx if x["id"] == rid), None)
+        if hidden and old and not old.get("hidden"):     # a metrics-only re-run of a visible run (same id, same
+            entry.pop("hidden", None)                    # numbers) must not hide it from the picker
+            entry["plain"] = old.get("plain") or plain_for(scenario, result, args)
         idx = [x for x in idx if x["id"] != rid] + [entry]
         tmp = f.with_suffix(".tmp")
         tmp.write_text(json.dumps(idx, indent=1))
@@ -226,6 +232,17 @@ def register(rid: str, scenario: str, label: str, result: dict, args: dict, wi: 
     seed_key = seed if seed is not None and f"-s{seed}" in rid else None
     runner.remember(runner.request(scenario, args, wi, mode, seed_key, frames=not hidden), rid)
     return entry
+
+
+def plain_for(scenario: str, result: dict, args: dict) -> dict | None:
+    """Plain-language summary of a run (campustwin/plain.py); never lets a wording problem break a run."""
+    from campustwin import plain
+    from campustwin.config import load_assumptions
+    try:
+        return plain.run_plain(scenario, result, args, load_assumptions())
+    except Exception as e:                               # noqa: BLE001 - wording is optional, the run is not
+        print(f"note: plain-language summary skipped ({e})")
+        return None
 
 
 # ---------------------------------------------------------------- the what-if panel (served by scripts/serve.py)

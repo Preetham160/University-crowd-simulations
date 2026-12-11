@@ -1,6 +1,8 @@
 // CampusTwin viewer core: loads the campus + a scenario run, builds the scene and the shared UI
 // (layers, info panel, player, picking). Scenario-specific parts live in js/modes/*.js.
-import { createCampusScene, TYPE_COLORS } from "./scene.js";
+import { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
+import { createCampusScene, TYPE_COLORS, v3 } from "./scene.js";
+import * as P from "./plain.js";
 import { setupWhatIf } from "./whatif.js";
 import { setupLive } from "./live.js";
 import { setupUncertainty } from "./uncertainty.js";
@@ -63,6 +65,37 @@ picker.innerHTML = runs
   .map((r) => `<option value="${r.id}" ${r.id === runId ? "selected" : ""}>${r.label}</option>`).join("");
 picker.onchange = () => { location.search = `?scenario=${picker.value}`; };
 
+// ---------- Stage 12 addendum: everyday-words summary (from campustwin/plain.py) + trouble-spot callouts ----------
+// Loaded BEFORE the mode is set up: once `mode` exists, every frame refreshes the info panel, so nothing may be
+// awaited between that and showSummary().
+await P.loadGlossary();
+P.applyDetailed();
+P.installTips();
+const meEntry = runs.find((r) => r.id === runId);
+const plainRun = live ? null : meEntry?.plain ?? null;
+const pNames = P.namesFor(replay?.meta.scenario);
+const sensAll = plainRun ? (await Promise.all(pNames.map(P.sensitivityFor))).filter(Boolean) : [];
+const ensAll = plainRun ? (await Promise.all(pNames.map((n) => P.ensembleFor(n, meEntry?.args)))).filter(Boolean) : [];
+// canteen & library = two sensitivity results: join their sentences and suggestions
+const sensPlain = sensAll.length ? { matters: sensAll.flatMap((x) => x.plain?.matters?.slice(0, 1) ?? []),
+  actions: sensAll.flatMap((x) => x.plain?.actions ?? []).slice(0, 3), no_actions: sensAll[0].plain?.no_actions } : null;
+const reportHref = plainRun ? `report.html?run=${encodeURIComponent(runId)}` + (ensAll.length ? `&ens=${ensAll.map((e) => e.id).join(",")}` : "")
+  + (sensAll.length ? `&sens=${sensAll.map((x) => x.id).join(",")}` : "") : null;
+const LVL = { "Room to move": "low", Crowded: "watch", "Door queue": "watch", Queue: "watch", "Very crowded": "high", Dangerous: "high" };
+const ICON = { low: "✓", watch: "!", high: "▲" };
+document.body.dataset.callouts = String(plainRun?.callouts?.length ?? 0);   // for screenshots / checks
+for (const c of plainRun?.callouts ?? []) {                 // "Main Gate: crowded at 20:07 (3.1 people per m²)"; click = 2 lines
+  const lvl = LVL[c.level] ?? "watch", el = document.createElement("button");
+  el.className = `callout lvl-${lvl}`;
+  el.innerHTML = `<span class="ic" aria-hidden="true">${ICON[lvl]}</span><span class="t">${P.esc(c.title)}</span>
+    <span class="d">${c.detail.map(P.esc).join("<br>")}</span>`;
+  el.setAttribute("aria-expanded", "false");
+  el.onclick = (e) => { e.stopPropagation(); el.setAttribute("aria-expanded", String(el.classList.toggle("open"))); };
+  const o = new CSS2DObject(el);
+  o.position.copy(v3(c.xy[0], c.xy[1], 26));            // float above the buildings
+  view.scene.add(o);
+}
+
 const ctx = { view, campus, replay, traj, $, fmt, hhmm, toSec, swatch, drawArea,
   select: (m) => select(m), setTime: (t) => setTime(t) };
 const MODES = { normal_day: "normal", evacuation: "evacuation", event: "event", class_change: "classchange", facilities: "facilities", traffic: "traffic" };
@@ -102,8 +135,14 @@ let panel = "summary", selectedBuilding = null;
 
 function showSummary() {
   panel = "summary";
+  const details = mode?.summaryHTML() ?? `<div class="foot">${campus.meta.note}</div>`;
   $("#info").innerHTML = `<h2>${mode?.title ?? "Campus overview"}</h2><div class="info-title">${campus.meta.name}</div>` +
-    (mode?.summaryHTML() ?? `<div class="foot">${campus.meta.note}</div>`);
+    (plainRun ? `<div id="plain-slot"></div><div class="details-only">${details}</div>` : details);
+  if (plainRun) {                                  // Simple: summary + verdict + ranges; Detailed: + the full panel
+    $("#plain-slot").append(P.detailSwitch());
+    $("#plain-slot").insertAdjacentHTML("beforeend", P.plainCardHTML({ plain: plainRun, sens: sensPlain, reportHref,
+      ranges: ensAll.flatMap((e) => e.plain?.ranges ?? []), rangesN: ensAll[0]?.n }));
+  }
   $("#info").querySelectorAll(".row[data-i]").forEach((r) => {
     const mesh = view.buildingMeshes[+r.dataset.i];
     r.onclick = () => select(mesh);

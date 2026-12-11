@@ -131,7 +131,7 @@ export async function setup(ctx) {
     refresh(T, panel, selected) {
       base.refresh(T, panel, selected);          // legend, on-campus stats, building occupancy list + panel
       if (panel !== "summary") return;
-      $("#f-dens").textContent = `${heat.maxDensity.toFixed(2)} p/m²`;
+      $("#f-dens").textContent = `${heat.maxDensity.toFixed(2)} people per m²`;
       const k = binAt(T), marker = (T - d0) / (F[0].series.queue.length * bin);
       F.forEach((f, i) => {
         const s = f.series, w = s.wait[k];

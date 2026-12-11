@@ -29,8 +29,8 @@ export function setupLive({ view, params }) {
   // left panel + picker: say what is shown instead of the (absent) replay
   const legend = document.querySelector("#people-legend");
   if (legend) legend.innerHTML = `
-    <li><span class="sw" style="background:#5b99ff;color:#5b99ff"></span>Walking, free flow</li>
-    <li><span class="sw" style="background:#ffc040;color:#ffc040"></span>Dense (≥ half the warning level)</li>
+    <li><span class="sw" style="background:#5b99ff;color:#5b99ff"></span>Walking, room to move</li>
+    <li><span class="sw" style="background:#ffc040;color:#ffc040"></span>Crowded (≥ half the warning level)</li>
     <li><span class="sw" style="background:#ff4d3a;color:#ff4d3a"></span>Crowded (≥ warning level)</li>`;
   const picker = document.querySelector("#scenario");
   if (picker) { picker.insertAdjacentHTML("afterbegin", `<option selected>● Live run</option>`); picker.selectedIndex = 0; }

@@ -54,9 +54,9 @@ export function setup(ctx) {
     layers: [["people", "People", crowd.mesh], ["heat", "Density heatmap", crowd.heat], ["markers", "Exits & hotspots", markers]],
     population: null,
     legendHTML: `
-      <li><span class="sw" style="background:#5b99ff;color:#5b99ff"></span>Moving · free flow<span class="n" id="pl-move">0</span></li>
-      <li><span class="sw" style="background:#ffc040;color:#ffc040"></span>Dense (≥ ${thr.warn / 2} p/m²)</li>
-      <li><span class="sw" style="background:#ff4d3a;color:#ff4d3a"></span>Critical (≥ ${thr.warn} p/m²)</li>
+      <li><span class="sw" style="background:#5b99ff;color:#5b99ff"></span>Moving · room to move<span class="n" id="pl-move">0</span></li>
+      <li><span class="sw" style="background:#ffc040;color:#ffc040"></span>Crowded (≥ ${thr.warn / 2} people per m²)</li>
+      <li><span class="sw" style="background:#ff4d3a;color:#ff4d3a"></span>Very crowded (≥ ${thr.warn} people per m²)</li>
       <li><span class="sw" style="background:${SAFE_COLOR};color:${SAFE_COLOR}"></span>Safe at assembly<span class="n" id="pl-safe">0</span></li>
       <li><span class="sw" style="background:#8892a6;color:#8892a6"></span>Still inside buildings<span class="n" id="pl-in">0</span></li>`,
     update: (T, scale) => crowd.update(T, scale),
@@ -68,13 +68,13 @@ export function setup(ctx) {
         <div class="stat"><div class="k">Safe at assembly</div><div class="v" id="e-safe">0</div></div>
         <div class="stat"><div class="k">Inside buildings</div><div class="v" id="e-in">0</div></div>
         <div class="stat"><div class="k">Moving outdoors</div><div class="v" id="e-move">0</div></div>
-        <div class="stat"><div class="k">Density now</div><div class="v" id="e-dens">0<small>p/m²</small></div></div>
+        <div class="stat"><div class="k">Density now</div><div class="v" id="e-dens">0<small>people per m²</small></div></div>
       </div>
       <div class="result">
         <div><div class="k">Everyone safe</div><div class="big">${mmss(m.t_total_s)}</div></div>
         <div class="mini"><span>50% <b>${mmss(m.t50_s)}</b></span><span>90% <b>${mmss(m.t90_s)}</b></span>
           <span>Buildings empty <b>${mmss(m.t_all_out_of_buildings_s)}</b></span>
-          <span>Peak density <b class="lvl-${m.peak_density_level}">${m.peak_density} p/m²</b></span></div>
+          <span>Peak density <b class="lvl-${m.peak_density_level}">${m.peak_density} people per m²</b></span></div>
       </div>
       <div class="chart"><div class="hd"><b>Progress</b><span id="e-frac"></span></div>
         <div class="hd"><span><span class="key" style="--c:#8892a6;margin:0">inside</span><span class="key" style="--c:#ffb547">moving</span><span class="key" style="--c:${SAFE_COLOR}">safe</span></span></div>
@@ -86,8 +86,8 @@ export function setup(ctx) {
             <span class="cap">wait ${mmss(d.max_wait_s)} · queue ${d.max_queue}</span></div>`).join("")}
         ${replay.hotspots.slice(0, 4).map((h) => `
           <div class="row" data-xy="${h.xy}"><span class="sw" style="background:${h.peak >= thr.danger ? "#ff3b3b" : "#ffb547"}"></span>
-            <span class="nm">Crowd near ${h.near}</span><span class="cap">${h.peak} p/m² @ ${mmss(h.t)}</span></div>`).join("") ||
-          `<div class="row"><span class="nm" style="color:var(--muted)">No outdoor spot reached ${thr.warn} p/m²</span></div>`}
+            <span class="nm">Crowd near ${h.near}</span><span class="cap">${h.peak} people per m² @ ${mmss(h.t)}</span></div>`).join("") ||
+          `<div class="row"><span class="nm" style="color:var(--muted)">No outdoor spot reached ${thr.warn} people per m²</span></div>`}
       </div>
       <h2 style="margin-top:18px">Buildings</h2>
       <div class="list" style="margin-top:0">${replay.buildings.map((b, i) => `
@@ -100,7 +100,7 @@ export function setup(ctx) {
         <div class="row"><span class="sw" style="background:${SAFE_COLOR}"></span><span class="nm">${a.name}</span>
           <span class="cap">${fmt(a.people)} · ${a.m2_per_person} m²/p</span></div>`).join("")}
       </div>
-      <div class="foot"><b>*</b> ${meta.note} Density thresholds: warn ${thr.warn}, danger ${thr.danger} p/m² (assumptions.yaml).</div>`,
+      <div class="foot"><b>*</b> ${meta.note} Density thresholds: warn ${thr.warn}, danger ${thr.danger} people per m² (assumptions.yaml).</div>`,
 
     bindSummary() {
       $("#info").querySelectorAll("[data-xy]").forEach((r) => (r.onclick = () => view.focusPoint(...r.dataset.xy.split(",").map(Number))));
@@ -127,12 +127,12 @@ export function setup(ctx) {
       const lv = level(st.maxDensity);
       const alert = $("#alert");
       alert.className = `notice alert ${lv}`;
-      alert.innerHTML = lv === "ok" ? "" : `<span class="dot"></span>${lv === "danger" ? "DANGER" : "High density"}: ${st.maxDensity.toFixed(1)} p/m²`;
+      alert.innerHTML = lv === "ok" ? "" : `<span class="dot"></span>${lv === "danger" ? "DANGER – too crowded" : "Very crowded"}: ${st.maxDensity.toFixed(1)} people per m²`;
       if (panel !== "summary") return;
       $("#e-safe").innerHTML = `${fmt(st.parked)}<small>${pctOf(st.parked)}</small>`;
       $("#e-in").textContent = fmt(T < meta.frame_dt ? m.in_buildings_at_alarm : inside);
       $("#e-move").textContent = fmt(st.moving);
-      $("#e-dens").innerHTML = `<span class="lvl-${lv}">${st.maxDensity.toFixed(2)}</span><small>p/m²</small>`;
+      $("#e-dens").innerHTML = `<span class="lvl-${lv}">${st.maxDensity.toFixed(2)}</span><small>people per m²</small>`;
       $("#e-frac").textContent = `${pctOf(st.parked)} safe`;
       replay.buildings.forEach((b, i) => {
         const left = T < meta.frame_dt ? b.occupants : b.series[f] ?? 0;

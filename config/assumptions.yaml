@@ -388,7 +388,7 @@ uncertainty:
     exits:
       # ASSUMPTION: exits are estimated from the facade length (1 per 100 m, 1-4); one fewer / one more per
       # building is the realistic error of that estimate until exits are counted on site.
-      label: exits per building
+      label: Number of exits
       kind: exit_delta
       low: -1
       base: 0
@@ -396,7 +396,7 @@ uncertainty:
       applies: [evacuation, class_change]
     door_width:
       # ASSUMPTION: 1.2 m = a single leaf + half door; 1.8 m = assumed double door; 2.4 m = wide double door.
-      label: door width
+      label: Door width
       kind: set
       path: evacuation.exit_width_m
       low: 1.2
@@ -406,7 +406,7 @@ uncertainty:
     walk_speed:
       # ASSUMPTION: published mean free walking speeds range ~1.15-1.5 m/s (Weidmann 1.34; slower in
       # mixed/Asian samples, faster for young adults in a hurry).
-      label: walking speed
+      label: Walking speed
       kind: set
       path: walking_speed.mean
       low: 1.15
@@ -415,7 +415,7 @@ uncertainty:
       applies: [evacuation, event, class_change, canteen, library]
     population:
       # ASSUMPTION: +-30% of the scenario's people: headcounts on a given day are not known yet.
-      label: number of people
+      label: Number of people
       kind: people
       low: 0.7
       base: 1.0
@@ -424,7 +424,7 @@ uncertainty:
     premovement:
       # ASSUMPTION: half to double the assumed delay before people start to move (evacuation pre-movement
       # 30-180 s; event egress reaction 0-150 s). Fire-drill studies report a factor-of-2+ spread.
-      label: delay before people start to move
+      label: How long people take to start moving
       kind: scale
       paths: [evacuation.premovement_s.trigger, evacuation.premovement_s.others, event.egress_reaction_s]
       low: 0.5
@@ -434,7 +434,7 @@ uncertainty:
     main_gate_share:
       # ASSUMPTION: share of event visitors using the Main Gate, 0.40-0.70 around the assumed 0.55 (the other
       # origins are rescaled to keep the total at 1). Count it at the gates during a fest.
-      label: share of people using the Main Gate
+      label: Share of people using the Main Gate
       kind: share
       path: event.arrival_share
       key: "Main Gate (assumed)"
@@ -442,3 +442,38 @@ uncertainty:
       base: 0.55
       high: 0.7
       applies: [event]
+
+# ---------------------------------------------------------------- Stage 12 addendum: plain-language results
+plain_language:
+  # Rules for the everyday-words layer (summaries, risk verdicts, density levels, suggestions). Presentation rules,
+  # not REVA facts. Numbers with no published standard are marked ASSUMPTION (our choice, edit freely).
+  # Crowding levels (people per m²). Each starts at `from` (a number, or the name of a density_thresholds key).
+  density_levels:
+    - {name: "Room to move", from: 0, meaning: "People can walk at their own pace and pass each other.",
+       source: "Below 2 people per m², the limit for moving crowds used in UK event planning (the assumptions file)."}
+    - {name: "Crowded", from: 2.0, meaning: "Slow walking, little personal space, hard to pass others.",
+       source: "2 people per m²: UK event planning limit for moving crowds; start of G. K. Still's critical range (2-4)."}
+    - {name: "Very crowded", from: warn, meaning: "Shoulder to shoulder. Hard to move or turn around.",
+       source: "4 people per m²: top of G. K. Still's critical range for moving crowds (the 'warn' level in the assumptions file)."}
+    - {name: "Dangerous", from: danger, meaning: "Packed tight. The crowd can push, and people can fall or be crushed.",
+       source: "5 people per m²: G. K. Still's upper limit for standing areas (the 'danger' level in the assumptions file)."}
+  # Risk verdict (Low risk / Watch / High risk) from the worst case: the 95th-percentile run of an ensemble, or the
+  # single run. Crowd scenarios use the busiest spot: Watch from the "Crowded" level, High risk from "Very crowded"
+  # (or if any run went over the danger level).
+  risk_crowd: {watch_from: 2.0, high_from: warn}
+  # ASSUMPTION (no published standard found): waiting-time limits for the verdict, in seconds.
+  risk_wait:
+    canteen: {key: canteen_wait, watch: 600, high: 1200,
+              source: "Our assumption: with a 45-60 minute lunch break, more than 10 minutes in line eats into eating time; 20 is too long."}
+    library: {key: lib_wait, watch: 300, high: 900,
+              source: "Our assumption: more than 5 minutes to get into a library is annoying; 15 minutes wastes study time."}
+    traffic: {key: gate_am, watch: 120, high: 300,
+              source: "Our assumption: more than 2 minutes at the gate causes queues onto the road; 5 minutes is a jam."}
+  # What people can do about each input of uncertainty.inputs. `helps` = the direction the action moves the input;
+  # a suggestion is shown only if the runs show that direction makes the result better. cost = optimizer.costs key.
+  actions:
+    exits: {text: "Add an exit to {building}", helps: higher, cost: construction_exit}
+    door_width: {text: "Widen the doors of {building}", helps: higher, cost: construction_door}
+    premovement: {text: "Practise fire drills so people start moving sooner after the alarm", helps: lower, cost: signage}
+    population: {text: "Spread people out over time, for example by starting some classes a little later", helps: lower, cost: timetable}
+    main_gate_share: {text: "Use signs and volunteers to send some visitors to the other gates", helps: lower, cost: signage}

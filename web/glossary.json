@@ -1,0 +1,21 @@
+{
+  "people per m²": "How many people stand in one square metre (a square 1 m by 1 m). 2 per m² feels crowded; 4 per m² is shoulder to shoulder and hard to move; 5 per m² or more is dangerous.",
+  "typical": "The middle result: half of the runs came out better and half came out worse.",
+  "best case": "One of the best results we saw: only 1 run in 20 was better than this.",
+  "worst case": "One of the worst results we saw: only 1 run in 20 was worse than this.",
+  "likely range": "The range where the true average of the simulation most likely lies (95% sure). It gets narrower with more runs.",
+  "simulated run": "One go of the computer model of the campus. Each run has slightly different random choices, like when each person starts to move.",
+  "simulated runs": "Several goes of the computer model of the campus. Each run has slightly different random choices, like when each person starts to move.",
+  "assumed inputs": "Numbers we had to guess because they have not been measured on campus yet, like the number of exits or how fast people walk.",
+  "calibrated": "Checked and corrected with real measurements from the campus, like gate counts or a timed fire drill.",
+  "safe meeting point": "An open area where people gather after leaving the buildings in an emergency (also called an assembly point).",
+  "Low risk": "The worst case stays below the 'Crowded' level (or the waiting-time limit). Shown with a ✓.",
+  "Watch": "The worst case reaches the 'Crowded' level (or the first waiting-time limit). Worth keeping an eye on. Shown with a !.",
+  "High risk": "The worst case reaches the 'Very crowded' level, a run went over the danger level, or the wait passes the high limit. Shown with a ▲.",
+  "danger level": "5 people per m²: so packed that the crowd can push and people can fall or be crushed (G. K. Still).",
+  "Fast Preview": "A quicker, rougher way of running the model. Good for comparing options, not for final numbers.",
+  "standard deviation": "How much the runs differ from their average. Small = the runs agree; large = results vary a lot.",
+  "n": "The number of simulated runs behind a number.",
+  "settled": "Adding more runs no longer changes the average much, so we have run enough.",
+  "not settled": "The average still moves when runs are added. Run more before relying on it."
+}

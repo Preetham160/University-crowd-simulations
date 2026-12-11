@@ -48,7 +48,7 @@ export function setup(ctx) {
 
     summaryHTML: () => `
       <div class="info-sub"><span class="chip">${campus.meta.schematic ? "Schematic layout" : "OSM footprints"}</span>
-        <span class="chip warn">Synthetic agents</span></div>
+        <span class="chip warn">Made-up people, not real students</span></div>
       <div class="stats">
         <div class="stat"><div class="k">On campus</div><div class="v" id="s-on">–</div></div>
         <div class="stat"><div class="k">Walking now</div><div class="v" id="s-walk">–</div></div>

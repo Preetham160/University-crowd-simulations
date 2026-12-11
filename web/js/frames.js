@@ -8,7 +8,7 @@ import { peopleMaterial } from "./scene.js";
 const SENTINEL = -32768;
 export const SAFE_COLOR = "#3ddc84";
 
-/** density (p/m²) -> colour: calm blue, dense yellow (≥ warn/2), critical red (≥ warn). */
+/** density (people per m²) -> colour: calm blue, dense yellow (≥ warn/2), critical red (≥ warn). */
 export function ramp(d, warn, danger, out) {
   const t = Math.min(1, d / danger);
   if (d < warn * 0.5) out.setRGB(0.36, 0.6, 1.0);
@@ -51,7 +51,7 @@ export class DensityHeat {
     if (ix >= 0 && iy >= 0 && ix < g.nx && iy < g.ny) this.counts[iy * g.nx + ix]++;
   }
 
-  /** Density (p/m²) at a point, from the last compute(). */
+  /** Density (people per m²) at a point, from the last compute(). */
   at(x, y) {
     const g = this.density, ix = Math.floor((x - g.x0) / g.cell), iy = Math.floor((y - g.y0) / g.cell);
     return ix >= 0 && iy >= 0 && ix < g.nx && iy < g.ny ? this.dens[iy * g.nx + ix] : 0;

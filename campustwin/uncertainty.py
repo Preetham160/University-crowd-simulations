@@ -266,6 +266,9 @@ def ensemble_id(s: dict) -> str:
 def save(s: dict, out=OUT_ENS) -> str:
     """out/<id>/summary.json + runs.csv, and out/index.json (newest last) for the viewer; returns the id."""
     eid = s["id"] = ensemble_id(s)
+    from campustwin import plain
+    from campustwin.config import load_assumptions
+    s["plain"] = plain.ensemble_plain(s, load_assumptions())
     d = out / eid
     d.mkdir(parents=True, exist_ok=True)
     (d / "summary.json").write_text(json.dumps(s, indent=1))
@@ -404,8 +407,9 @@ def rank(rows: list[dict]) -> list[dict]:
 
 
 def sentence(label: str, rows: list[dict]) -> str:
-    clear = [r["label"] for r in rows if r["clear"]]
-    unclear = [r["label"] for r in rows if not r["clear"]]
+    low = lambda t: t[:1].lower() + t[1:]               # labels are capitalised ("Door width"); mid-sentence: lower
+    clear = [low(r["label"]) for r in rows if r["clear"]]
+    unclear = [low(r["label"]) for r in rows if not r["clear"]]
     from campustwin.optimize import and_list
     s = (f"{label} is most sensitive to: {clear[0]}" + "".join(f", then {c}" for c in clear[1:]) + "."
          if clear else f"{label}: no input had a clear effect with these runs.")
@@ -495,6 +499,9 @@ def save_sensitivity(s: dict, out=OUT_SENS) -> str:
     h = hashlib.sha1(json.dumps([s["name"], s["args"], s["whatif"], s["mode"], s["seeds"], s["inputs"],
                                  s["measured"]], sort_keys=True).encode()).hexdigest()[:6]
     sid = s["id"] = f"{s['name']}-{h}"
+    from campustwin import plain
+    from campustwin.config import load_assumptions
+    s["plain"] = plain.sensitivity_plain(s, load_assumptions())
     d = out / sid
     d.mkdir(parents=True, exist_ok=True)
     (d / "summary.json").write_text(json.dumps(s, indent=1))

@@ -46,6 +46,9 @@ campustwin/                 python package
   uncertainty.py            Stage 12: statistics (describe, bootstrap_ci, wilson, risk, convergence), ensemble() over
                             seeds via runner.Queue (injectable batch), save() -> output/ensembles/<id>/, report();
                             sensitivity() one-at-a-time (point, effect, rank, check_budget) -> output/sensitivity/<id>/
+  plain.py                  Stage 12 addendum: everyday-words layer. fmt_time ("9 min 45 s"), fmt_chance ("about 1 run in
+                            10"), density levels + verdicts (Low risk / Watch / High risk), run_plain (index entry "plain":
+                            summary, meaning, verdict, callouts, levels), ensemble_plain, sensitivity_plain (matters, actions)
   optimize.py               Stage 9 optimizer: METRICS, variants() from assumptions `optimizer`, combine(),
                             optimize() (screen -> verify -> noise verdict), save() -> output/optimizer/<id>/
   runner.py                 run manager: cache (sha1 of request -> output/runs/cache.json), Queue (parallel
@@ -73,7 +76,7 @@ campustwin/                 python package
 scripts/                    check_install, hello_*, build_campus, run_normal_day, run_evacuation, run_event,
                             run_class_change, run_facilities, run_traffic, reindex (KPIs + cache keys for old
                             runs), run_presets (demo presets, cached),
-                            run_optimizer, run_ensemble + run_sensitivity (Stage 12), build_static (dist/ for static hosting), serve (static + /api/whatif/spec + /api/runs [+ /<job>, /<job>/cancel]
+                            run_optimizer, run_ensemble + run_sensitivity (Stage 12), check_readability, build_static (dist/ for static hosting), serve (static + /api/whatif/spec + /api/runs [+ /<job>, /<job>/cancel]
                             + /api/optimize [+ /cancel] + /api/ask + /api/explain + WS /ws/live?job=)
 web/                        index.html, css/app.css
   js/main.js                core: load run, scenario picker, layers, info panel, player, picking
@@ -81,8 +84,14 @@ web/                        index.html, css/app.css
   js/agents.js              Crowd: normal-day trip replay (InstancedMesh)
   js/whatif.js              What-if sheet (form from /api/whatif/spec, runs + polls) and Compare sheet
                             (KPI table with change, verdict cards, overlaid curves); ?compare=<id> ?whatif
-  js/uncertainty.js         Stage 12 C "Uncertainty" sheet (?uncertainty[=<ensemble id>]): ranges (median, 5-95% band,
-                            mean CI, running-mean sparkline, settled chip), danger chance, tornado chart; static files only
+  js/plain.js               Stage 12 addendum: Simple card (verdict badge, summary, best/typical/worst bars, What does this
+                            mean? / What can I do about it?, crowding levels, limits, Export report), glossary tooltips
+                            (termify + one floating #tip), Simple/Detailed switch (localStorage ct-detailed, body.detailed
+                            shows .details-only), "How to read this", ensembleFor / sensitivityFor lookups
+  js/uncertainty.js         Stage 12 "Uncertainty" sheet (?uncertainty[=<ensemble id>]): Simple card + "Which assumption
+                            matters most?" chart; Detailed: chances, stats rows, sparkline, table (@detailed-start/end)
+  js/report.js              printable one-page report (report.html?run=&ens=&sens=; print -> PDF), SVG mini-map of callouts
+  glossary.json / .html     words explained (single source for tooltips, glossary page, check_readability.py)
   js/live.js                Stage 10 B live view (?live=<job>): WebSocket frames -> people in the 3D scene, LIVE badge,
                             progress, pause/cancel; opens the normal replay at the end or if streaming fails
   js/frames.js              DensityHeat (live density grid + ground heatmap), FrameCrowd (frame replay,
@@ -124,6 +133,7 @@ uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e . pyt
     [--vary-day] [--parallel K] [--whatif '{...}']                          # -> output/ensembles/<id>/
 .venv/bin/python scripts/run_sensitivity.py --scenario evacuation [--inputs exits,door_width] [--seeds 5]
     [--max-runs 200] [--force] [--full] [scenario flags]                    # -> output/sensitivity/<id>/
+.venv/bin/python scripts/check_readability.py   # jargon shown in Simple mode without an explanation (exit 1 if any)
 .venv/bin/python scripts/serve.py               # viewer at http://localhost:8000/web/ (+ what-if API)
                                                 # URL opts: ?scenario=<run id> &t=12:05|<sec> &view=top &play
                                                 #           &compare=<before run id> &whatif &optimize &ask=<text>
@@ -447,6 +457,35 @@ Stage 4 (JuPedSim) will need per-frame trajectories instead -> add a second, fra
 - build_static.py copies output/ensembles and output/sensitivity into dist/ when they exist.
 - Gotcha: an older serve.py left running on a port serves OLD API code (e.g. a stale calibration count) — check
   serve.log for "Port ... already in use" before trusting a screenshot.
+
+## Plain language for everyone (Stage 12 addendum; replaced the first Part C look)
+- Audience: students, parents, college staff. Everything readable in everyday words; "people", never "agents";
+  "p/m²" -> "people per m²" everywhere in the viewer; legend levels renamed Room to move / Crowded / Very crowded.
+- campustwin/plain.py writes all sentences from templates with ONLY numbers from the runs (or config limits); tests
+  (tests/test_plain.py) check every number in the text can be made from the data, the formats, and the levels at the
+  thresholds. Stored: index entries "plain" (whatif.register + reindex.py), ensembles/sensitivity summary.json "plain"
+  (save + reindex.py refreshes the wording without re-running anything).
+- assumptions `plain_language` (NOT_INPUTS, count stays 148): density_levels (Room to move < 2 [UK event planning], Crowded 2,
+  Very crowded = warn 4, Dangerous = danger 5 [G. K. Still], each with meaning + source tooltip); risk_crowd (Watch from 2,
+  High from warn, or any run over danger) on the WORST case (95th percentile, or the single run); risk_wait canteen 10/20 min,
+  library 5/15 min, gate 2/5 min = ASSUMPTIONS (no standard); actions per sensitivity input (text, helps higher|lower, cost key
+  -> Free / Low cost / Costs money / Needs construction). A suggestion is shown only if its effect is clear AND moving the input
+  in the actionable direction improves the headline result. Input labels now plain ("Number of exits", "How long people take
+  to start moving").
+- Viewer: run panel = Simple card (+ ranges when an ensemble with the same settings exists, + suggestions from the newest
+  sensitivity of that scenario) and the old panel under Detailed. Map callouts (CSS2DObject at height 26, z-index 1000):
+  icon + level word + "Main Gate: crowded at 20:07 (3.1 people per m²)", click -> two lines. Uncertainty sheet: How to read
+  this (dismissible), Simple card, chart with plain labels + caption "Longer bar = this assumption changes the result more.";
+  Detailed adds the statistics. report.html = one printable page (title, one-sentence situation, verdict, summary, ranges,
+  mini-map + callouts, top 3 suggestions, limits box). glossary.html. Text >= 16px in the new parts; phone layout for sheets.
+- Gotcha (fixed): nothing may be awaited in main.js between setting `mode` and showSummary() — the per-frame refresh then
+  hits a missing panel element, throws, and stops the render loop (black scene, no labels). Plain data loads before the mode.
+- Bug found + fixed (pre-Stage 12): optimizer screening of facilities (full mode, no frames, default seed) re-used the baseline
+  id and flipped facilities-5000 to hidden; whatif.register now never hides an existing visible run with the same id.
+- check_readability.py scans generated plain texts + web/js/plain.js + uncertainty.js (outside @detailed-start/end, without
+  <code>, comments, ${code}): REPLACE list (median, percentile, confidence interval, p/m², agents, seed, egress, settings
+  names like density_thresholds.warn ...) and EXPLAIN list (must be in glossary.json). Currently: OK.
+- Not done: the rest of the app's phone layout (side panels overlap on small screens) predates this stage.
 
 ## Static demo deploy (Vercel)
 - `.venv/bin/python scripts/build_static.py [--runs <ids or patterns>] [--frame-step N] [--max-file-mb 50]` -> dist/

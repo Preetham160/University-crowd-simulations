@@ -18,7 +18,7 @@ const SCN = { normal_day: "Normal day", evacuation: "Evacuation", event: "Event"
 function show(v, unit) {
   if (v == null) return "–";
   if (unit === "s") return mmss(v);
-  if (unit === "p/m2") return `${v.toFixed(2)} <small>p/m²</small>`;
+  if (unit === "p/m2") return `${v.toFixed(2)} <small>people per m²</small>`;
   if (unit === "%") return `${Math.round(v)}<small>%</small>`;
   return fmt(Math.round(v));
 }
@@ -134,7 +134,7 @@ export function setupWhatIf({ runs, runId, replay, params, staticDemo = false })
       }
     }
     const lab = (t) => (t1 - t0 < 4 * 3600 && t0 < 3600 * 3 ? mmss(t) : hhmm(t));   // evacuation: time since alarm
-    const unit = a.unit === "p/m2" ? " p/m²" : "";
+    const unit = a.unit === "p/m2" ? " people per m²" : "";
     ax.innerHTML = `<span>${lab(t0)}</span><span>max ${vmax / 1.08 >= 10 ? fmt(Math.round(vmax / 1.08)) : (vmax / 1.08).toFixed(2)}${unit}</span><span>${lab(t1)}</span>`;
   }
 

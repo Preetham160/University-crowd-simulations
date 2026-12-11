@@ -52,9 +52,9 @@ export function setup(ctx) {
     layers: [["people", "People", crowd.mesh], ["heat", "Density heatmap", crowd.heat], ["markers", "Doors & hotspots", markers]],
     population: null,
     legendHTML: `
-      <li><span class="sw" style="background:#5b99ff;color:#5b99ff"></span>Free flow (&lt; ${thr.warn / 2} p/m²)<span class="n" id="pl-move">0</span></li>
-      <li><span class="sw" style="background:#ffc040;color:#ffc040"></span>Dense (≥ ${thr.warn / 2} p/m²)</li>
-      <li><span class="sw" style="background:#ff4d3a;color:#ff4d3a"></span>Critical (≥ ${thr.warn} p/m²)</li>
+      <li><span class="sw" style="background:#5b99ff;color:#5b99ff"></span>Room to move (&lt; ${thr.warn / 2} people per m²)<span class="n" id="pl-move">0</span></li>
+      <li><span class="sw" style="background:#ffc040;color:#ffc040"></span>Crowded (≥ ${thr.warn / 2} people per m²)</li>
+      <li><span class="sw" style="background:#ff4d3a;color:#ff4d3a"></span>Very crowded (≥ ${thr.warn} people per m²)</li>
       <li><span class="sw" style="background:#3ddc84;color:#3ddc84"></span>Door ring: worst wait &lt; 30 s</li>
       <li><span class="sw" style="background:#ffb547;color:#ffb547"></span>Door ring: 30–90 s</li>`,
     update: (T, scale) => crowd.update(T, scale),
@@ -77,11 +77,11 @@ export function setup(ctx) {
           <div class="big">${fmt(m.late)} <small>late</small></div>
           <div class="k"><b class="lvl-${lateLv}">${fmt(m.late_due_to_crowding)}</b> of them because of door queues &amp; crowding*</div></div>
         <div class="mini">
-          <span>Peak walking <b>${fmt(m.peak_walking)}</b></span><span>Paths peak <b class="lvl-${m.path_level}">${m.path_peak_density} p/m²</b></span>
+          <span>Peak walking <b>${fmt(m.peak_walking)}</b></span><span>Paths peak <b class="lvl-${m.path_level}">${m.path_peak_density} people per m²</b></span>
           <span>Avg door queue time <b>${mmss(m.door_wait_mean_s)}</b></span><span>Avg crowding delay <b>${mmss(m.crowding_delay_mean_s)}</b></span>
           <span>Door wait max <b class="lvl-${waitLevel(m.door_wait_max_s)}">${mmss(m.door_wait_max_s)}</b></span><span>All arrived <b>${m.all_arrived ?? "–"}</b></span>
         </div>
-        <div class="est">Estimated average corridor density** <b>${m.corridor_peak_est.toFixed(2)} p/m²</b> peak · ${short(m.corridor_peak_where)} <span>info only, not a flag</span></div>
+        <div class="est">Estimated average corridor density** <b>${m.corridor_peak_est.toFixed(2)} people per m²</b> peak · ${short(m.corridor_peak_where)} <span>info only, not a flag</span></div>
       </div>
       <div class="chart"><div class="hd"><b>Movement</b></div><div class="hd"><span><span class="key" style="--c:#4fe3c1;margin:0">walking</span><span class="key" style="--c:#ffb547">at doors</span><span class="key" style="--c:#ff6b6b">peak density</span></span></div>
         <canvas id="ch-move"></canvas></div>
@@ -90,14 +90,14 @@ export function setup(ctx) {
         <div class="row" data-xy="${b.xy}"><span class="sw" style="background:${hex(LVL_COL[waitLevel(b.max_wait_s)])}"></span>
           <div class="meta"><div style="display:flex;gap:8px"><span class="nm">${b.name.replace(" (unnamed in OSM)", "")}</span>
             <span class="cap">${fmt(b.out)} out · ${fmt(b.in)} in</span></div>
-            <div class="sub">inside now <b id="b-occ-${b.index}">–</b> · corridor est.** <b id="b-cor-${b.index}">–</b> p/m²${b.offset_min ? ` · starts +${b.offset_min}′` : ""}</div>
+            <div class="sub">inside now <b id="b-occ-${b.index}">–</b> · corridor est.** <b id="b-cor-${b.index}">–</b> people per m²${b.offset_min ? ` · starts +${b.offset_min}′` : ""}</div>
             <div class="sub">${b.doors} door${b.doors > 1 ? "s" : ""}* · queue max ${b.max_queue} · wait max <b class="lvl-${waitLevel(b.max_wait_s)}">${mmss(b.max_wait_s)}</b> · avg ${mmss(b.mean_wait_s)}</div></div></div>`).join("")}
       </div>
       <h2 style="margin-top:18px">Busiest spots</h2>
       <div class="list" style="margin-top:0">${replay.hotspots.slice(0, 5).map((h) => `
         <div class="row" data-xy="${h.xy}"><span class="sw" style="background:${hex(LVL_COL[h.level])}"></span>
-          <span class="nm">Path near ${h.near}</span><span class="cap"><b class="lvl-${h.level}">${h.peak}</b> p/m² @ ${hhmm(h.t)}</span></div>`).join("") ||
-        `<div class="row"><span class="nm" style="color:var(--muted)">No path reached ${thr.warn / 2} p/m²</span></div>`}
+          <span class="nm">Path near ${h.near}</span><span class="cap"><b class="lvl-${h.level}">${h.peak}</b> people per m² @ ${hhmm(h.t)}</span></div>`).join("") ||
+        `<div class="row"><span class="nm" style="color:var(--muted)">No path reached ${thr.warn / 2} people per m²</span></div>`}
       </div>
       <div class="foot"><b>*</b> ${meta.note} "Because of crowding" = would be on time without the door queue and
         the slow-down from other walkers (crowding delay). People walk the shortest open-ground route (JuPedSim).
@@ -114,7 +114,7 @@ export function setup(ctx) {
       $("#pl-move").textContent = fmt(st.moving);
       const alert = $("#alert");
       alert.className = `notice alert ${lv}`;
-      alert.innerHTML = lv === "ok" ? "" : `<span class="dot"></span>${lv === "danger" ? "DANGER" : "High density"}: ${st.maxDensity.toFixed(1)} p/m²`;
+      alert.innerHTML = lv === "ok" ? "" : `<span class="dot"></span>${lv === "danger" ? "DANGER – too crowded" : "Very crowded"}: ${st.maxDensity.toFixed(1)} people per m²`;
       if (panel !== "summary") return;
       const k = kAt(T);
       for (const b of replay.buildings) {
@@ -123,7 +123,7 @@ export function setup(ctx) {
       }
       $("#v-move").textContent = fmt(st.moving);
       $("#v-wait").textContent = fmt(T < seg.t0 ? 0 : series.waiting[k]);
-      $("#v-dens").innerHTML = `<span class="lvl-${lv}">${st.maxDensity.toFixed(2)}</span><small>p/m²</small>`;
+      $("#v-dens").innerHTML = `<span class="lvl-${lv}">${st.maxDensity.toFixed(2)}</span><small>people per m²</small>`;
       $("#v-arr").textContent = fmt(arrivedBy(T));
       const max = Math.max(1, ...series.walking);
       drawArea($("#ch-move"), [[series.walking, "#4fe3c1"], [series.waiting, "#ffb547"],

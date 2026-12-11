@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>CampusTwin · Words explained</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/report.css" />
+</head>
+<body class="doc">
+  <main>
+    <h1>Words explained</h1>
+    <p class="note">● Numbers are assumed until calibrated.</p>
+    <p>The words below appear in the CampusTwin results. In the app, underlined words show these explanations when you hover over or tap them.</p>
+    <dl id="g"></dl>
+    <p><a href="index.html">← Back to the campus view</a></p>
+  </main>
+  <script type="module">
+    // Same source as the tooltips: web/glossary.json
+    const g = await fetch("glossary.json").then((r) => r.json());
+    const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+    document.getElementById("g").innerHTML = Object.entries(g).sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
+  </script>
+</body>
+</html>
