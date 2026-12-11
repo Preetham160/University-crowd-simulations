@@ -5,6 +5,12 @@ queue). Per metric: n, mean, median, sd, 5th-95th percentile and a bootstrap 95%
 the chance that peak density goes over the danger threshold (Wilson interval); and a convergence check
 (has the running mean settled?). Output: output/ensembles/<id>/{summary.json, runs.csv} + index.json.
 
+Sensitivity (one at a time) = each input of assumptions `uncertainty.inputs` moved to its low and high value while
+the others stay at base, every point run with the same few seeds. Effect = average(high) - average(low), with a
+bootstrap CI of the per-seed differences. Inputs are ranked by the size of the effect; an effect whose CI includes 0
+or whose low/high runs overlap heavily is "too small to tell apart from randomness" and is never ranked as clear.
+Output: output/sensitivity/<id>/{summary.json, runs.csv, tornado.csv} + index.json.
+
 What a seed changes: the scenario's own random draws (reaction times, floors, start spots, service times, arrival
 draws). Who is in which building comes from the saved normal-day plan unless vary_day=True (then the day is
 re-planned with the same seed too). These ranges show simulation randomness with ASSUMED inputs, not real-world
@@ -152,7 +158,7 @@ def seed_request(name: str, args: dict, wi: dict, mode: str, seed: int, vary_day
     sc = SCENARIO[name]
     w = {**wi, "day": {"seed": seed}} if vary_day else dict(wi)
     default = seed == whatif.DEFAULT_SEEDS[sc]
-    return reuse(runner.request(sc, args, w, mode, None if default else seed, frames=default and not vary_day))
+    return reuse(runner.request(sc, args, w, mode, None if default else seed, frames=default and not w))
 
 
 def queue_batch(parallel: int, progress=print):
@@ -293,4 +299,233 @@ def report(s: dict) -> str:
             L.append(f"- Chance that '{s['risk']['label'].lower()}' goes over the {lvl} level ({r['threshold']:g} p/m²): "
                      f"{r['over']} of {r['n']} runs = {100 * (r['p'] or 0):.0f}% (95% interval {100 * r['lo']:.0f}–"
                      f"{100 * r['hi']:.0f}%)." + (f" {r['warning']}" if r.get("warning") else ""))
+    return "\n".join(L)
+
+
+# ------------------------------------------------------------------ sensitivity (one at a time)
+OUT_SENS = OUTPUT / "sensitivity"
+PEOPLE = {"evacuation": "agents", "event": "attendance", "class_change": "agents", "facilities": "agents"}
+
+
+def inputs_for(name: str, a: dict, only: list[str] | None = None) -> dict:
+    """The inputs of assumptions `uncertainty.inputs` that do something in this scenario (optionally a subset)."""
+    ins = {k: v for k, v in a["uncertainty"]["inputs"].items() if name in v["applies"]}
+    if only:
+        unknown = set(only) - set(a["uncertainty"]["inputs"])
+        if unknown:
+            raise SystemExit(f"Unknown input(s): {', '.join(sorted(unknown))}. Options: {', '.join(a['uncertainty']['inputs'])}")
+        ins = {k: v for k, v in ins.items() if k in only}
+    return ins
+
+
+def _get(a: dict, path: str):
+    parent, leaf = calibration._walk(a, path, create=False)
+    return parent[leaf]
+
+
+def point(name: str, inp: dict, level: str, a: dict, args: dict, wi: dict, buildings: list[str]) -> tuple[dict, dict]:
+    """(run args, what-if) for one input at level 'low' | 'high' (everything else at base)."""
+    v, sc = inp[level], SCENARIO[name]
+    args, wi = dict(args), {k: (dict(x) if isinstance(x, dict) else x) for k, x in wi.items()}
+    kind = inp["kind"]
+    assume = wi.setdefault("assume", {})
+    if kind == "exit_delta":                       # one more / one fewer exit in every building
+        wi["exit_delta"] = {**{b: int(v) for b in buildings}, **wi.get("exit_delta", {})}
+    elif kind == "set":
+        assume[inp["path"]] = v
+    elif kind == "people":
+        key = PEOPLE[sc]
+        args[key] = int(round(args[key] * v))
+        if sc in ("class_change", "facilities") and args[key] > a["population"]["max"]:
+            wi["day"] = {**wi.get("day", {}), "agents": args[key]}     # more people than the saved day plan
+    elif kind == "scale":                          # multiply [min, max] ranges
+        for path in inp["paths"]:
+            assume[path] = [round(x * v, 3) for x in _get(a, path)]
+    elif kind == "share":                          # this origin gets share v, the others keep their proportions
+        shares = dict(_get(a, inp["path"]))
+        rest = sum(x for k, x in shares.items() if k != inp["key"])
+        assume[inp["path"]] = {k: (v if k == inp["key"] else round(x * (1 - v) / rest, 4)) for k, x in shares.items()}
+    if not assume:
+        wi.pop("assume")
+    return args, wi
+
+
+def base_check(inp: dict, a: dict) -> str | None:
+    """Warn when the 'base' written in the uncertainty block is not the value the model uses."""
+    if inp["kind"] == "set" and _get(a, inp["path"]) != inp["base"]:
+        return f"note: {inp['label']}: base {inp['base']} differs from the model's value {_get(a, inp['path'])}"
+    if inp["kind"] == "share" and _get(a, inp["path"]).get(inp["key"]) != inp["base"]:
+        return f"note: {inp['label']}: base {inp['base']} differs from the model's value {_get(a, inp['path']).get(inp['key'])}"
+    return None
+
+
+def count_runs(n_inputs: int, seeds: int) -> int:
+    """base point + low and high per input, `seeds` runs each."""
+    return seeds * (1 + 2 * n_inputs)
+
+
+def check_budget(n_runs: int, cap: int, force: bool = False) -> str | None:
+    """None if allowed, else the refusal message (the caller stops)."""
+    if n_runs > cap and not force:
+        return (f"{n_runs} runs is above the limit of {cap}. Use fewer --seeds or --inputs, raise --max-runs, "
+                f"or pass --force.")
+    return None
+
+
+def _overlap(x: list, y: list) -> float:
+    """Share of the narrower [min, max] range covered by the other range's [min, max] (0 = apart, 1 = inside)."""
+    lo, hi = max(min(x), min(y)), min(max(x), max(y))
+    narrow = min(max(x) - min(x), max(y) - min(y))
+    if hi < lo:
+        return 0.0
+    return 1.0 if narrow <= 0 else min(1.0, (hi - lo) / narrow)
+
+
+def effect(low: list, high: list, n_boot: int = 2000) -> dict:
+    """Effect of moving an input low -> high on one metric, from runs with the SAME seeds (paired)."""
+    pairs = [(l, h) for l, h in zip(low, high) if l is not None and h is not None]
+    if not pairs:
+        return {"effect": None, "clear": False}
+    d = [h - l for l, h in pairs]
+    lo, hi = bootstrap_ci(d, n_boot)
+    ov = _overlap([p[0] for p in pairs], [p[1] for p in pairs])
+    clear = (lo > 0 or hi < 0) and ov < 0.5
+    return {"effect": round(float(np.mean(d)), 3), "effect_lo": round(lo, 3), "effect_hi": round(hi, 3),
+            "overlap": round(ov, 2), "clear": clear}
+
+
+def rank(rows: list[dict]) -> list[dict]:
+    """Clear effects first, biggest |effect| first; then the unclear ones (also by size, but never 'ranked')."""
+    rows = sorted(rows, key=lambda r: (not r["clear"], -abs(r["effect"] or 0)))
+    k = 0
+    for r in rows:
+        r["rank"] = (k := k + 1) if r["clear"] else None
+    return rows
+
+
+def sentence(label: str, rows: list[dict]) -> str:
+    clear = [r["label"] for r in rows if r["clear"]]
+    unclear = [r["label"] for r in rows if not r["clear"]]
+    from campustwin.optimize import and_list
+    s = (f"{label} is most sensitive to: {clear[0]}" + "".join(f", then {c}" for c in clear[1:]) + "."
+         if clear else f"{label}: no input had a clear effect with these runs.")
+    if unclear:
+        s += f" Too small to tell apart from randomness: {and_list(unclear)}."
+    return s
+
+
+def sensitivity(name: str, a: dict, args: dict | None = None, wi: dict | None = None, seeds: int | None = None,
+                seed0: int = 1, full: bool = False, only: list[str] | None = None, batch=None,
+                buildings: list[str] | None = None, progress=print) -> dict:
+    """One-at-a-time sensitivity. Returns the summary (see save_sensitivity())."""
+    sc, args, wi = SCENARIO[name], dict(args or {}), dict(wi or {})
+    cfg = a["uncertainty"]
+    seeds = seeds or cfg["sensitivity"]["seeds"]
+    mode = "full" if full or sc not in whatif.PREVIEW else "preview"
+    ins = inputs_for(name, a, only)
+    if buildings is None:
+        buildings = [b["name"] for b in whatif.load_campus(a)["buildings"]]
+    seed_list = list(range(seed0, seed0 + seeds))
+    points = [("base", "base", args, wi)] + [(k, lvl, *point(name, inp, lvl, a, args, wi, buildings))
+                                            for k, inp in ins.items() for lvl in ("low", "high")]
+    reqs = [seed_request(name, pa, pw, mode, s, False) for _, _, pa, pw in points for s in seed_list]
+    batch = batch or queue_batch(default_parallel(a), progress)
+    entries = batch(reqs)
+    runs, i = [], 0
+    for k, lvl, pa, pw in points:
+        for s in seed_list:
+            e = entries[i]
+            i += 1
+            runs.append({"input": k, "level": lvl, "seed": s, "run_id": e["id"] if e else None, "args": pa,
+                         "whatif": pw, **metric_values(name, e)})
+
+    def vals(k, lvl, key):
+        return [r.get(key) for r in runs if r["input"] == k and r["level"] == lvl]
+    metrics = []
+    for key, label, unit in METRICS[name]:
+        base = describe(vals("base", "base", key), cfg["ensemble"]["bootstrap"])
+        rows = []
+        for k, inp in ins.items():
+            lo_v, hi_v = vals(k, "low", key), vals(k, "high", key)
+            e = effect(lo_v, hi_v, cfg["ensemble"]["bootstrap"])
+            rel = round(100 * e["effect"] / base["mean"], 1) if e["effect"] is not None and base.get("mean") else None
+            rows.append({"input": k, "label": inp["label"], "low_value": inp["low"], "base_value": inp["base"],
+                         "high_value": inp["high"], "low": describe(lo_v, cfg["ensemble"]["bootstrap"]),
+                         "high": describe(hi_v, cfg["ensemble"]["bootstrap"]), **e, "effect_pct": rel})
+        rows = rank(rows)
+        metrics.append({"key": key, "label": label, "unit": unit, "base": base, "inputs": rows,
+                        "sentence": sentence(label, rows)})
+    n_ok = sum(e is not None for e in entries)
+    return {"name": name, "scenario": sc, "label": label_of(name, args), "args": args, "whatif": wi, "mode": mode,
+            "seeds": seed_list, "n_runs": len(reqs), "n_ok": n_ok, "failed": len(reqs) - n_ok,
+            "inputs": {k: {f: v for f, v in inp.items()} for k, inp in ins.items()},
+            "not_used": [v["label"] for k, v in cfg["inputs"].items() if k not in ins],
+            "note": NOTE.format(n=n_ok) + f" Each point uses the same {seeds} seeds; with so few runs per point the "
+                                          "intervals are rough.",
+            "preview_note": "Fast Preview – approximate (use --full for Full Accuracy)" if mode == "preview" else None,
+            "measured": calibration.fingerprint(), "model": runner.MODEL_VERSION.get(sc),
+            "metrics": metrics, "runs": runs}
+
+
+def tornado_csv(s: dict) -> str:
+    f = io.StringIO()
+    w = csv.writer(f)
+    w.writerow(["metric", "unit", "input", "low_value", "high_value", "base_mean", "low_mean", "high_mean",
+                "effect", "effect_lo", "effect_hi", "effect_pct", "clear", "rank"])
+    for m in s["metrics"]:
+        for r in m["inputs"]:
+            w.writerow([m["key"], m["unit"], r["input"], r["low_value"], r["high_value"], m["base"].get("mean"),
+                        r["low"].get("mean"), r["high"].get("mean"), r["effect"], r.get("effect_lo"),
+                        r.get("effect_hi"), r["effect_pct"], r["clear"], r["rank"]])
+    return f.getvalue()
+
+
+def sens_runs_csv(s: dict) -> str:
+    keys = [k for k, _, _ in METRICS[s["name"]]]
+    f = io.StringIO()
+    w = csv.writer(f)
+    w.writerow(["input", "level", "seed", "run_id", "scenario", "mode", "args", "whatif", *keys])
+    for r in s["runs"]:
+        w.writerow([r["input"], r["level"], r["seed"], r["run_id"], s["scenario"], s["mode"], json.dumps(r["args"]),
+                    json.dumps(r["whatif"]) if r["whatif"] else "", *[r.get(k) for k in keys]])
+    return f.getvalue()
+
+
+def save_sensitivity(s: dict, out=OUT_SENS) -> str:
+    h = hashlib.sha1(json.dumps([s["name"], s["args"], s["whatif"], s["mode"], s["seeds"], s["inputs"],
+                                 s["measured"]], sort_keys=True).encode()).hexdigest()[:6]
+    sid = s["id"] = f"{s['name']}-{h}"
+    d = out / sid
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "summary.json").write_text(json.dumps(s, indent=1))
+    (d / "runs.csv").write_text(sens_runs_csv(s))
+    (d / "tornado.csv").write_text(tornado_csv(s))
+    f = out / "index.json"
+    idx = [x for x in (json.loads(f.read_text()) if f.exists() else []) if x["id"] != sid]
+    idx.append({"id": sid, "name": s["name"], "scenario": s["scenario"], "label": s["label"], "n": s["n_ok"],
+                "mode": s["mode"]})
+    f.write_text(json.dumps(idx, indent=1))
+    return sid
+
+
+def sens_report(s: dict) -> str:
+    L = [f"{s['label']}  ({s['n_ok']} runs: {len(s['seeds'])} seeds x {1 + 2 * len(s['inputs'])} points, "
+         f"{'Fast Preview – approximate' if s['mode'] == 'preview' else 'Full Accuracy'})", s["note"]]
+    if s["failed"]:
+        L.append(f"WARNING: {s['failed']} runs failed and are left out.")
+    if s["not_used"]:
+        L.append(f"Not used in this scenario: {', '.join(s['not_used'])}.")
+    for m in s["metrics"]:
+        u = m["unit"]
+        L.append(f"\n{m['label']} (now {fmt(m['base'].get('mean'), u)}):")
+        for r in m["inputs"]:
+            eff = r["effect"]
+            sign = "" if eff is None else ("+" if eff >= 0 else "-")
+            pct = "" if r["effect_pct"] is None else f", {r['effect_pct']:+.0f}%"
+            size = "–" if eff is None else (f"{abs(eff):.0f} s" if u == "s" else fmt(abs(eff), u))
+            L.append(f"  {('#' + str(r['rank'])) if r['rank'] else '  –'} {r['label']} {r['low_value']:g} -> "
+                     f"{r['high_value']:g}: {fmt(r['low'].get('mean'), u)} -> {fmt(r['high'].get('mean'), u)} "
+                     f"({sign}{size}{pct})"
+                     + ("" if r["clear"] else "  too small to tell apart from randomness"))
+        L.append("  " + m["sentence"])
     return "\n".join(L)

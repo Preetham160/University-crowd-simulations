@@ -377,3 +377,68 @@ uncertainty:
     n: 20                       # runs (seeds) per ensemble; a chance from fewer than min_runs_for_chance is flagged
     bootstrap: 2000             # resamples for the 95% confidence interval of the mean
     min_runs_for_chance: 20
+  sensitivity:
+    seeds: 5                    # runs per point (same seeds at every point, so differences are not just luck)
+    max_runs: 200               # run_sensitivity.py refuses more runs than this unless --force
+  # Inputs varied one at a time (low / base / high; the others stay at base). ASSUMPTION: every range below is a
+  # plausible spread for an Indian campus, not a measurement. "applies" = scenarios where the input does anything.
+  # kind: exit_delta = add to every building's exits · set = one assumption · people = scale the scenario's
+  # population · scale = multiply the listed ranges · share = this gate's share of arrivals (others rescaled).
+  inputs:
+    exits:
+      # ASSUMPTION: exits are estimated from the facade length (1 per 100 m, 1-4); one fewer / one more per
+      # building is the realistic error of that estimate until exits are counted on site.
+      label: exits per building
+      kind: exit_delta
+      low: -1
+      base: 0
+      high: 1
+      applies: [evacuation, class_change]
+    door_width:
+      # ASSUMPTION: 1.2 m = a single leaf + half door; 1.8 m = assumed double door; 2.4 m = wide double door.
+      label: door width
+      kind: set
+      path: evacuation.exit_width_m
+      low: 1.2
+      base: 1.8
+      high: 2.4
+      applies: [evacuation, class_change]
+    walk_speed:
+      # ASSUMPTION: published mean free walking speeds range ~1.15-1.5 m/s (Weidmann 1.34; slower in
+      # mixed/Asian samples, faster for young adults in a hurry).
+      label: walking speed
+      kind: set
+      path: walking_speed.mean
+      low: 1.15
+      base: 1.34
+      high: 1.5
+      applies: [evacuation, event, class_change, canteen, library]
+    population:
+      # ASSUMPTION: +-30% of the scenario's people: headcounts on a given day are not known yet.
+      label: number of people
+      kind: people
+      low: 0.7
+      base: 1.0
+      high: 1.3
+      applies: [evacuation, event, class_change, canteen, library]
+    premovement:
+      # ASSUMPTION: half to double the assumed delay before people start to move (evacuation pre-movement
+      # 30-180 s; event egress reaction 0-150 s). Fire-drill studies report a factor-of-2+ spread.
+      label: delay before people start to move
+      kind: scale
+      paths: [evacuation.premovement_s.trigger, evacuation.premovement_s.others, event.egress_reaction_s]
+      low: 0.5
+      base: 1.0
+      high: 2.0
+      applies: [evacuation, event]
+    main_gate_share:
+      # ASSUMPTION: share of event visitors using the Main Gate, 0.40-0.70 around the assumed 0.55 (the other
+      # origins are rescaled to keep the total at 1). Count it at the gates during a fest.
+      label: share of people using the Main Gate
+      kind: share
+      path: event.arrival_share
+      key: "Main Gate (assumed)"
+      low: 0.4
+      base: 0.55
+      high: 0.7
+      applies: [event]

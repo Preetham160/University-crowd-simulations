@@ -44,7 +44,8 @@ campustwin/                 python package
                             Vocab name matching, validate -> ParsedRequest), keywords.py (offline parser), ai.py
                             (Anthropic API: key/.env, model, cache, daily cap), __init__.py (parse, explain)
   uncertainty.py            Stage 12: statistics (describe, bootstrap_ci, wilson, risk, convergence), ensemble() over
-                            seeds via runner.Queue (injectable batch), save() -> output/ensembles/<id>/, report()
+                            seeds via runner.Queue (injectable batch), save() -> output/ensembles/<id>/, report();
+                            sensitivity() one-at-a-time (point, effect, rank, check_budget) -> output/sensitivity/<id>/
   optimize.py               Stage 9 optimizer: METRICS, variants() from assumptions `optimizer`, combine(),
                             optimize() (screen -> verify -> noise verdict), save() -> output/optimizer/<id>/
   runner.py                 run manager: cache (sha1 of request -> output/runs/cache.json), Queue (parallel
@@ -72,7 +73,7 @@ campustwin/                 python package
 scripts/                    check_install, hello_*, build_campus, run_normal_day, run_evacuation, run_event,
                             run_class_change, run_facilities, run_traffic, reindex (KPIs + cache keys for old
                             runs), run_presets (demo presets, cached),
-                            run_optimizer, run_ensemble (Stage 12), build_static (dist/ for static hosting), serve (static + /api/whatif/spec + /api/runs [+ /<job>, /<job>/cancel]
+                            run_optimizer, run_ensemble + run_sensitivity (Stage 12), build_static (dist/ for static hosting), serve (static + /api/whatif/spec + /api/runs [+ /<job>, /<job>/cancel]
                             + /api/optimize [+ /cancel] + /api/ask + /api/explain + WS /ws/live?job=)
 web/                        index.html, css/app.css
   js/main.js                core: load run, scenario picker, layers, info panel, player, picking
@@ -119,6 +120,8 @@ uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e . pyt
 .venv/bin/python scripts/run_ensemble.py --scenario evacuation|event|class_change|canteen|library --n 20 --seed0 1
     [scenario flags as run_*: --trigger --time --agents --venue --attendance --start --period --source] [--full]
     [--vary-day] [--parallel K] [--whatif '{...}']                          # -> output/ensembles/<id>/
+.venv/bin/python scripts/run_sensitivity.py --scenario evacuation [--inputs exits,door_width] [--seeds 5]
+    [--max-runs 200] [--force] [--full] [scenario flags]                    # -> output/sensitivity/<id>/
 .venv/bin/python scripts/serve.py               # viewer at http://localhost:8000/web/ (+ what-if API)
                                                 # URL opts: ?scenario=<run id> &t=12:05|<sec> &view=top &play
                                                 #           &compare=<before run id> &whatif &optimize &ask=<text>
@@ -145,7 +148,7 @@ console.anthropic.com; NOT `ANTHROPIC_API_KEY`), or export it in the shell befor
 - [x] 9. Optimizer (AI feature A)
 - [x] 10. Natural-language control (AI feature B) + live streaming
 - [x] 11. Tests, README, validation vs benchmarks, calibration data list
-- [ ] 12. Uncertainty + sensitivity: [x] A ensembles  [ ] B one-at-a-time sensitivity  [ ] C viewer "Uncertainty" sheet
+- [ ] 12. Uncertainty + sensitivity: [x] A ensembles  [x] B one-at-a-time sensitivity  [ ] C viewer "Uncertainty" sheet
 
 ## Campus facts (Stage 2)
 - Nominatim: OSM way 353766456 "REVA University, Bellahalli Main Road, Kogilu" — 13.1 ha polygon.
@@ -406,6 +409,28 @@ Stage 4 (JuPedSim) will need per-frame trajectories instead -> add a second, fra
 - Results (20 seeds, ASSUMED inputs): evacuation 1500 preview: all safe 8:15–8:59 (p5–p95), door wait 1:37–2:17, outdoor
   peak 0.89–1.00 p/m², P(> danger) 0/20 (0–16%), 20 s. Class change 5000 preview: path peak 1.56–2.22 p/m², late
   201–249 (single run said 209), 75 s. Canteen 5000: avg queue 9:56–10:07, 6 s. All settled at n = 20.
+
+## Sensitivity (Stage 12 part B: one at a time)
+- assumptions `uncertainty.sensitivity` {seeds 5, max_runs 200} + `uncertainty.inputs` (each: label, kind, low/base/high,
+  applies, comment on why that range; ASSUMPTION): exits (exit_delta -1/0/+1 on every building), door_width
+  (set evacuation.exit_width_m 1.2/1.8/2.4), walk_speed (set walking_speed.mean 1.15/1.34/1.5 -> re-plans the day),
+  population (people x0.7/1/1.3; above population.max the day is re-planned via what-if "day": {agents}),
+  premovement (scale evacuation.premovement_s.* and event.egress_reaction_s x0.5/1/2), main_gate_share
+  (share event.arrival_share Main Gate 0.40/0.55/0.70, others rescaled). Pre-movement already existed (no new one).
+- Points = base (plain run, no what-if) + each input low/high, the SAME seeds at every point (paired). Effect =
+  mean(high) - mean(low), bootstrap CI of the per-seed differences; "clear" only if the CI excludes 0 AND the low/high
+  [min, max] ranges overlap < 50% of the narrower one; otherwise "too small to tell apart from randomness", never ranked.
+  Rank = clear effects by |effect|. Budget: runs = seeds x (1 + 2 x inputs), printed first, refused above --max-runs
+  unless --force.
+- Output output/sensitivity/<id>/summary.json {name, scenario, label, args, whatif, mode, seeds, n_runs, n_ok, inputs,
+  not_used, note, preview_note, metrics[{key, label, unit, base{describe}, inputs[{input, label, low_value, base_value,
+  high_value, low{describe}, high{describe}, effect, effect_lo, effect_hi, overlap, clear, effect_pct, rank}], sentence}],
+  runs[{input, level, seed, run_id, args, whatif, metrics}]} + runs.csv + tornado.csv + index.json.
+- Results (5 seeds, Fast Preview, ASSUMED): evacuation 1500 (55 runs, 51 s): all-safe time most sensitive to pre-movement
+  delay (+30% low->high), then people (+18%), walking speed (-11%), exits (-11%), door width (-5%); worst door wait to
+  people (+94%), then exits (-82%), door width; outdoor peak density only door width and people are clear. Canteen
+  (25 runs, 9 s): average queue to people (+19%), then walking speed (+9%, faster walkers reach the counters together).
+- Optional Latin hypercube + rank correlation (combined effects): NOT done (skipped to save usage).
 
 ## Static demo deploy (Vercel)
 - `.venv/bin/python scripts/build_static.py [--runs <ids or patterns>] [--frame-step N] [--max-file-mb 50]` -> dist/

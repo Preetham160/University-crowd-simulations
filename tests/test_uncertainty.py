@@ -108,3 +108,51 @@ def test_empty_new_keys_change_nothing():
     a = whatif.apply(load_assumptions(), {"assume": {"evacuation.exit_width_m": 2.4}})
     assert a["evacuation"]["exit_width_m"] == 2.4
     assert whatif.day_plan({"day": {"seed": 3}}, 400, 7) == (400, 3)
+
+
+# ------------------------------------------------------------------ sensitivity (Part B)
+def test_budget_cap():
+    assert U.count_runs(5, 5) == 55 and U.count_runs(0, 3) == 3
+    assert U.check_budget(55, 200) is None
+    msg = U.check_budget(550, 200)
+    assert msg and "550" in msg and "--force" in msg
+    assert U.check_budget(550, 200, force=True) is None
+
+
+def test_ranking_on_a_toy_model():
+    """Toy evacuation: clear time = 600 - 200 (door width - 1.8) + 0.1 (people - 1500) + small noise.
+    Door width must rank first, then population; inputs that do nothing are 'too small to tell apart'."""
+    def toy(req):
+        w = req["whatif"].get("assume", {})
+        seed = req["seed"] or whatif.DEFAULT_SEEDS["evacuation"]
+        noise = np.random.default_rng([seed, len(str(req["whatif"]))]).normal(0, 3)
+        return 600 - 200 * (w.get("evacuation.exit_width_m", 1.8) - 1.8) + 0.1 * (req["args"]["agents"] - 1500) + noise
+
+    def batch(reqs):
+        return [{"id": f"toy{i}", "kpis": [{"k": k, "v": toy(r)} for k in ("t_total", "t90", "door_wait", "peak")]}
+                for i, r in enumerate(reqs)]
+    a = load_assumptions()
+    s = U.sensitivity("evacuation", a, {"agents": 1500}, {}, seeds=5, batch=batch, buildings=["Main Block"])
+    assert s["n_runs"] == U.count_runs(5, 5)
+    m = next(m for m in s["metrics"] if m["key"] == "t_total")
+    order = [r["input"] for r in m["inputs"]]
+    assert order[:2] == ["door_width", "population"]
+    assert [r["rank"] for r in m["inputs"][:2]] == [1, 2]
+    assert m["inputs"][0]["effect"] == pytest.approx(-240, abs=10)      # 1.2 m -> 2.4 m
+    for r in m["inputs"][2:]:                                           # exits, walking speed, pre-movement: no effect
+        assert not r["clear"] and r["rank"] is None
+    assert m["sentence"].startswith("Time until everyone is safe is most sensitive to: door width, then number of people.")
+    assert "main_gate_share" not in s["inputs"]                         # event-only input
+
+
+def test_points_change_one_input_only():
+    a = load_assumptions()
+    inp = a["uncertainty"]["inputs"]
+    args, wi = U.point("event", inp["main_gate_share"], "high", a, {"attendance": 3000}, {}, [])
+    sh = wi["assume"]["event.arrival_share"]
+    assert sh["Main Gate (assumed)"] == 0.7 and sum(sh.values()) == pytest.approx(1, abs=1e-3)
+    args, wi = U.point("class_change", inp["population"], "high", a, {"agents": 5000, "period": 3}, {}, [])
+    assert args["agents"] == 6500 and wi == {"day": {"agents": 6500}}  # more people than the saved day plan
+    args, wi = U.point("evacuation", inp["premovement"], "low", a, {"agents": 1500}, {}, [])
+    assert wi["assume"]["evacuation.premovement_s.trigger"] == [15, 45]
+    assert whatif.apply(a, wi)["evacuation"]["premovement_s"]["others"] == [30, 90]
