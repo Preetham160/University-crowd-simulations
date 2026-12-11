@@ -110,6 +110,8 @@ SUMO net keeps its own UTM projection; convert via sumolib net.convertLonLat2XY.
 ```bash
 make run                                        # = setup + build campus + normal day (when missing) + serve
                                                 #   "Port 8000 is already in use" = a viewer is still running: open it, stop it, or make run PORT=8001
+make uncertainty [SCENARIOS="evacuation event"] [N=20] [SEEDS=5]   # Stage 12 ensembles + sensitivity (~6 min default set)
+make reindex · make readability · make test (pytest + readability) · make clean (also output/ensembles, output/sensitivity)
 uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e . pytest
 .venv/bin/python scripts/check_install.py
 .venv/bin/python scripts/hello_sumo.py
