@@ -17,3 +17,5 @@ data/sumo/
 
 # static demo build (scripts/build_static.py), deployed from the command line
 dist/
+.vercel
+.env*
