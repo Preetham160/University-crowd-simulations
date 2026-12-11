@@ -368,3 +368,12 @@ nlp:
     counters: [1, 20]
     seats: [10, 1500]
     extra_shuttles: [1, 20]
+
+# ---------------------------------------------------------------- Stage 12: uncertainty + sensitivity
+uncertainty:
+  # Settings for scripts/run_ensemble.py (many seeds) and scripts/run_sensitivity.py (which assumption matters).
+  # Analysis settings, not REVA facts; the low/base/high ranges under `inputs` are ASSUMPTIONS (see each comment).
+  ensemble:
+    n: 20                       # runs (seeds) per ensemble; a chance from fewer than min_runs_for_chance is flagged
+    bootstrap: 2000             # resamples for the 95% confidence interval of the mean
+    min_runs_for_chance: 20

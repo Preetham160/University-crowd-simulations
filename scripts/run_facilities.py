@@ -31,8 +31,8 @@ a = whatif.apply_mode(a, args.mode)
 
 replay = json.loads((RUNS / args.source / "replay.json").read_text())
 exam = replay["meta"].get("exam_season", False)
-if wi.keys() & whatif.PLAN_KEYS:   # rain / timings / gates change the day: re-plan it (same seed)
-    replay = run_normal_day(replay["meta"]["agents"], replay["meta"]["seed"], a=a, exam=exam)
+if whatif.replans(wi):   # rain / timings / gates / day seed change the day: re-plan it (same seed unless "day")
+    replay = run_normal_day(*whatif.day_plan(wi, replay["meta"]["agents"], replay["meta"]["seed"]), a=a, exam=exam)
 PH.lap("load inputs / re-plan normal day")
 r = run_facilities(replay, a, args.agents, args.seed)
 PH.lap("metrics + result assembly")
@@ -40,7 +40,7 @@ PH.lap("metrics + result assembly")
 base_id = f"facilities-{args.agents}" + ("-exam" if exam else "")
 run_id = whatif.run_id(base_id, wi, args.mode, args.seed, 6)
 source = args.source
-if wi.keys() & whatif.PLAN_KEYS:   # the viewer replays this re-planned day around the canteens
+if whatif.replans(wi):   # the viewer replays this re-planned day around the canteens
     source = f"{run_id}-day"
     write(replay, RUNS / source)
 out = RUNS / run_id

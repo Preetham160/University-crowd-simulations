@@ -30,8 +30,8 @@ a = whatif.apply(a, wi)
 a = whatif.apply_mode(a, args.mode)
 
 campus = whatif.load_campus(a)
-if wi.keys() & whatif.PLAN_KEYS:   # stagger / rain / gates: re-plan the normal day (same seed)
-    replay = run_normal_day(a=a)
+if whatif.replans(wi):   # stagger / rain / gates / day seed: re-plan the normal day (same seed unless "day")
+    replay = run_normal_day(*whatif.day_plan(wi), a=a)
 else:
     replay = json.loads((RUNS / "normal_day/replay.json").read_text())
 start = a["timetable"]["periods"][args.period - 1][0]

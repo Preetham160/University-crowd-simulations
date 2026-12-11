@@ -43,6 +43,8 @@ campustwin/                 python package
   nlp/                      Stage 10 natural-language control: schema.py (SCHEMA = single source of truth, check_raw,
                             Vocab name matching, validate -> ParsedRequest), keywords.py (offline parser), ai.py
                             (Anthropic API: key/.env, model, cache, daily cap), __init__.py (parse, explain)
+  uncertainty.py            Stage 12: statistics (describe, bootstrap_ci, wilson, risk, convergence), ensemble() over
+                            seeds via runner.Queue (injectable batch), save() -> output/ensembles/<id>/, report()
   optimize.py               Stage 9 optimizer: METRICS, variants() from assumptions `optimizer`, combine(),
                             optimize() (screen -> verify -> noise verdict), save() -> output/optimizer/<id>/
   runner.py                 run manager: cache (sha1 of request -> output/runs/cache.json), Queue (parallel
@@ -70,7 +72,7 @@ campustwin/                 python package
 scripts/                    check_install, hello_*, build_campus, run_normal_day, run_evacuation, run_event,
                             run_class_change, run_facilities, run_traffic, reindex (KPIs + cache keys for old
                             runs), run_presets (demo presets, cached),
-                            run_optimizer, build_static (dist/ for static hosting), serve (static + /api/whatif/spec + /api/runs [+ /<job>, /<job>/cancel]
+                            run_optimizer, run_ensemble (Stage 12), build_static (dist/ for static hosting), serve (static + /api/whatif/spec + /api/runs [+ /<job>, /<job>/cancel]
                             + /api/optimize [+ /cancel] + /api/ask + /api/explain + WS /ws/live?job=)
 web/                        index.html, css/app.css
   js/main.js                core: load run, scenario picker, layers, info panel, player, picking
@@ -114,6 +116,9 @@ uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e . pyt
 .venv/bin/python scripts/run_presets.py         # pre-compute the demo presets + baselines (parallel, cached)
 .venv/bin/python scripts/run_optimizer.py --scenario evacuation --metric door_wait --budget 30 [--seeds 3]
     [--filter all|no_construction|free_only] [--args '{"agents": 5000}']     # -> output/optimizer/<id>/
+.venv/bin/python scripts/run_ensemble.py --scenario evacuation|event|class_change|canteen|library --n 20 --seed0 1
+    [scenario flags as run_*: --trigger --time --agents --venue --attendance --start --period --source] [--full]
+    [--vary-day] [--parallel K] [--whatif '{...}']                          # -> output/ensembles/<id>/
 .venv/bin/python scripts/serve.py               # viewer at http://localhost:8000/web/ (+ what-if API)
                                                 # URL opts: ?scenario=<run id> &t=12:05|<sec> &view=top &play
                                                 #           &compare=<before run id> &whatif &optimize &ask=<text>
@@ -140,6 +145,7 @@ console.anthropic.com; NOT `ANTHROPIC_API_KEY`), or export it in the shell befor
 - [x] 9. Optimizer (AI feature A)
 - [x] 10. Natural-language control (AI feature B) + live streaming
 - [x] 11. Tests, README, validation vs benchmarks, calibration data list
+- [ ] 12. Uncertainty + sensitivity: [x] A ensembles  [ ] B one-at-a-time sensitivity  [ ] C viewer "Uncertainty" sheet
 
 ## Campus facts (Stage 2)
 - Nominatim: OSM way 353766456 "REVA University, Bellahalli Main Road, Kogilu" — 13.1 ha polygon.
@@ -376,6 +382,30 @@ Stage 4 (JuPedSim) will need per-frame trajectories instead -> add a second, fra
 - Known issues (open): doors still ~1/2 of assumed flow (people keep the door chosen at the start -> uneven doors);
   engine time gap untuned (bottleneck flow ~half of experiments); warn 4 p/m² late for moving crowds; nobody leaves
   campus at lunch; Fast Preview up to ±25%; indoor movement and SUMO traffic unvalidated; NBC figures unverified.
+
+## Uncertainty (Stage 12 part A: ensembles)
+- Every scenario already took --seed (defaults: normal day 7, evacuation 3, class change 4, event 5, facilities 6,
+  traffic 8 = whatif.DEFAULT_SEEDS). tests/test_uncertainty.py checks same seed -> same metrics, other seed -> different.
+- What a seed changes: the scenario's own draws (reaction, floor, spot, service/arrival times). Who is where comes from
+  the saved normal-day plan unless --vary-day (what-if "day": {seed} re-plans the day with that seed).
+- New what-if keys (uncertainty tools only; empty = old run ids / cache keys): "assume" {dotted.path: value} (set any
+  assumption, via calibration._walk) and "day" {seed, agents}. whatif.replans(wi) = PLAN_KEYS, "day", or an "assume"
+  under walking_speed/arrival/departure/timetable/population/exam_season -> scripts re-plan the normal day.
+- run_ensemble.py: seeds seed0..seed0+n-1 through runner.Queue (cores-1), cache reused; Fast Preview where it exists
+  unless --full (printed). Ensemble runs are hidden/metrics only; the script's default seed maps to the plain baseline
+  request (frames kept) and uncertainty.reuse() takes whichever frames variant is on disk -> existing runs never rewritten.
+- Per metric: n, mean, median, sd, p5-p95, bootstrap 95% CI of the mean (2000 resamples, fixed rng). Risk = runs over
+  density_thresholds.danger (and warn) / n with Wilson 95% interval; warning below uncertainty.ensemble.min_runs_for_chance
+  (20). Convergence: running mean + CI; settled = last quarter of running means inside the final CI and half-width
+  < 5% of the mean (or < 2 s / 0.05 p/m² / 1 for means near 0); else "try --n 2N".
+- Output output/ensembles/<id>/summary.json {name, scenario, label, args, whatif, mode, seeds, n, failed, vary_day,
+  what_varies, note, preview_note, measured, model, thresholds, metrics[{key,label,unit,n,mean,median,sd,p5,p95,min,max,
+  ci_lo,ci_hi,convergence{n,mean,lo,hi,settled,note}}], risk{metric,label,danger,warn}, runs[{seed,run_id,<metric>...}]}
+  + runs.csv (seed, run id, scenario, mode, vary_day, arg_*, whatif, metrics) + output/ensembles/index.json.
+  Event adds one "gate:<name>" density metric per gate (from replay.json).
+- Results (20 seeds, ASSUMED inputs): evacuation 1500 preview: all safe 8:15–8:59 (p5–p95), door wait 1:37–2:17, outdoor
+  peak 0.89–1.00 p/m², P(> danger) 0/20 (0–16%), 20 s. Class change 5000 preview: path peak 1.56–2.22 p/m², late
+  201–249 (single run said 209), 75 s. Canteen 5000: avg queue 9:56–10:07, 6 s. All settled at n = 20.
 
 ## Static demo deploy (Vercel)
 - `.venv/bin/python scripts/build_static.py [--runs <ids or patterns>] [--frame-step N] [--max-file-mb 50]` -> dist/

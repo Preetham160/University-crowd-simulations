@@ -18,6 +18,24 @@ from campustwin.config import ROOT, RUNS
 
 # what-if keys that change the normal-day plan (so scenarios built on it must re-plan in-process)
 PLAN_KEYS = {"rain", "offsets", "closed_gates", "extra_shuttles"}
+# Stage 12 (uncertainty tools only; empty = today's behaviour, same run ids and cache keys):
+#   "assume": {"walking_speed.mean": 1.2, ...}  set any assumption by its dotted path (sensitivity analysis)
+#   "day": {"seed": 3, "agents": 6500}          re-plan the normal day with this seed / number of people
+# assumptions read by the day planner: changing one through "assume" re-plans the normal day too
+PLAN_PATHS = ("walking_speed.", "arrival.", "departure.", "timetable.", "population.", "exam_season.")
+# each run script's default --seed (a run with this seed keeps the plain baseline id)
+DEFAULT_SEEDS = {"normal_day": 7, "evacuation": 3, "class_change": 4, "event": 5, "facilities": 6, "traffic": 8}
+
+
+def replans(wi: dict) -> bool:
+    """Does this what-if change the normal-day plan (so the scenario must re-plan it in-process)?"""
+    return bool(wi.keys() & PLAN_KEYS) or "day" in wi or any(k.startswith(PLAN_PATHS) for k in wi.get("assume", {}))
+
+
+def day_plan(wi: dict, agents: int | None = None, seed: int = 7) -> tuple[int | None, int]:
+    """(people, seed) for re-planning the normal day: the what-if "day" entry, else the given defaults."""
+    d = wi.get("day") or {}
+    return d.get("agents", agents), d.get("seed", seed)
 
 
 @contextlib.contextmanager
@@ -55,6 +73,10 @@ def apply(a: dict, wi: dict) -> dict:
     """Return a copy of the assumptions with the what-if applied (a["whatif"] keeps the what-if)."""
     a = copy.deepcopy(a)
     a["whatif"] = wi
+    from campustwin.calibration import _walk
+    for path, v in wi.get("assume", {}).items():         # Stage 12: one assumption set by its dotted path
+        parent, leaf = _walk(a, path, create=False)
+        parent[leaf] = v
     if wi.get("rain"):
         r = a["rain"]
         ws = a["walking_speed"]
@@ -138,6 +160,9 @@ def describe(wi: dict) -> str:
         parts.append(f"{wi['gate_check']:g} s security check per car")
     if wi.get("footbridge"):
         parts.append("footbridge over the road")
+    parts += [f"{k} = {v}" for k, v in wi.get("assume", {}).items()]
+    if wi.get("day"):
+        parts.append("day plan " + ", ".join(f"{k} {v}" for k, v in wi["day"].items()))
     return " · ".join(parts)
 
 
@@ -208,13 +233,13 @@ def register(rid: str, scenario: str, label: str, result: dict, args: dict, wi: 
 SCENARIOS = {
     "normal_day": ("run_normal_day.py", {"agents": "--agents"}, ["rain", "offsets", "closed_gates"], "~10 s"),
     "evacuation": ("run_evacuation.py", {"trigger": "--trigger", "time": "--time", "agents": "--agents"},
-                   ["rain", "exit_delta", "exit_width"], "~25 s"),
+                   ["rain", "exit_delta", "exit_width", "assume", "day"], "~25 s"),
     "event": ("run_event.py", {"venue": "--venue", "attendance": "--attendance", "start": "--start"},
-              ["rain", "closed_gates", "gate_width", "gate_shift"], "~3 min"),
+              ["rain", "closed_gates", "gate_width", "gate_shift", "assume"], "~3 min"),
     "class_change": ("run_class_change.py", {"period": "--period", "agents": "--agents"},
-                     ["rain", "offsets", "exit_delta", "exit_width"], "~30 s"),
+                     ["rain", "offsets", "exit_delta", "exit_width", "assume", "day"], "~30 s"),
     "facilities": ("run_facilities.py", {"agents": "--agents", "source": "--source"},
-                   ["rain", "offsets", "counters", "seats", "closed_gates", "library_gates"], "~2 s"),
+                   ["rain", "offsets", "counters", "seats", "closed_gates", "library_gates", "assume", "day"], "~2 s"),
     "traffic": ("run_traffic.py", {"agents": "--agents"},
                 ["extra_shuttles", "no_campus_parking", "gate_check", "vph", "footbridge"], "~1.5 min"),
 }

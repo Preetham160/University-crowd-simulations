@@ -24,7 +24,7 @@ FILE = Path(os.environ.get("CAMPUSTWIN_CALIBRATION") or ROOT / "data" / "calibra
 FILES = ("assumptions", "campus_overrides")
 # Sections of assumptions.yaml that are app/search settings or verified facts, not guesses about REVA:
 # not counted as "assumed inputs" and not calibratable.
-NOT_INPUTS = {"campus", "preview", "runs", "presets", "nlp", "optimizer"}
+NOT_INPUTS = {"campus", "preview", "runs", "presets", "nlp", "optimizer", "uncertainty"}
 # Simulation settings inside the other sections (step sizes, recording, which period to run): not REVA facts.
 TECHNICAL_KEYS = {"dt_s", "record_every_s", "ingress_record_every_s", "egress_record_every_s", "max_duration_s",
                   "density_cell_m", "gate_zone_radius_m", "chart_bin_s", "sublane_m", "window_before_s",

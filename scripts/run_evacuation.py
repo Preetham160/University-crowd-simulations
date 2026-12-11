@@ -27,8 +27,8 @@ a = whatif.apply(load_assumptions(), wi)
 a = whatif.apply_mode(a, args.mode)
 campus = whatif.load_campus(a)
 day_file = RUNS / "normal_day/replay.json"
-if wi.keys() & whatif.PLAN_KEYS:            # rain / gates / timings change who is where: re-plan the day
-    day = normal_day.run(a=a)
+if whatif.replans(wi):                      # rain / gates / timings / day seed change who is where: re-plan
+    day = normal_day.run(*whatif.day_plan(wi), a=a)
 else:
     if not day_file.exists():
         normal_day.write(normal_day.run())
