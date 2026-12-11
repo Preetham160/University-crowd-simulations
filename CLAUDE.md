@@ -81,6 +81,8 @@ web/                        index.html, css/app.css
   js/agents.js              Crowd: normal-day trip replay (InstancedMesh)
   js/whatif.js              What-if sheet (form from /api/whatif/spec, runs + polls) and Compare sheet
                             (KPI table with change, verdict cards, overlaid curves); ?compare=<id> ?whatif
+  js/uncertainty.js         Stage 12 C "Uncertainty" sheet (?uncertainty[=<ensemble id>]): ranges (median, 5-95% band,
+                            mean CI, running-mean sparkline, settled chip), danger chance, tornado chart; static files only
   js/live.js                Stage 10 B live view (?live=<job>): WebSocket frames -> people in the 3D scene, LIVE badge,
                             progress, pause/cancel; opens the normal replay at the end or if streaming fails
   js/frames.js              DensityHeat (live density grid + ground heatmap), FrameCrowd (frame replay,
@@ -125,6 +127,7 @@ uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python -e . pyt
 .venv/bin/python scripts/serve.py               # viewer at http://localhost:8000/web/ (+ what-if API)
                                                 # URL opts: ?scenario=<run id> &t=12:05|<sec> &view=top &play
                                                 #           &compare=<before run id> &whatif &optimize &ask=<text>
+                                                #           &uncertainty[=<ensemble id>]
 .venv/bin/python -m pytest -q
 .venv/bin/python scripts/smoke_test.py          # tiny run of every scenario in a temp folder (~30 s)
 ```
@@ -148,7 +151,7 @@ console.anthropic.com; NOT `ANTHROPIC_API_KEY`), or export it in the shell befor
 - [x] 9. Optimizer (AI feature A)
 - [x] 10. Natural-language control (AI feature B) + live streaming
 - [x] 11. Tests, README, validation vs benchmarks, calibration data list
-- [ ] 12. Uncertainty + sensitivity: [x] A ensembles  [x] B one-at-a-time sensitivity  [ ] C viewer "Uncertainty" sheet
+- [x] 12. Uncertainty + sensitivity: A ensembles, B one-at-a-time sensitivity, C viewer "Uncertainty" sheet
 
 ## Campus facts (Stage 2)
 - Nominatim: OSM way 353766456 "REVA University, Bellahalli Main Road, Kogilu" — 13.1 ha polygon.
@@ -431,6 +434,19 @@ Stage 4 (JuPedSim) will need per-frame trajectories instead -> add a second, fra
   people (+94%), then exits (-82%), door width; outdoor peak density only door width and people are clear. Canteen
   (25 runs, 9 s): average queue to people (+19%), then walking speed (+9%, faster walkers reach the counters together).
 - Optional Latin hypercube + rank correlation (combined effects): NOT done (skipped to save usage).
+
+## Uncertainty sheet (Stage 12 part C)
+- "Uncertainty" button in the actions bar (also in the static demo). Reads ../output/ensembles/index.json +
+  ../output/sensitivity/index.json and the chosen summary.json (no API). Picks the newest ensemble of the current
+  scenario (facilities -> canteen, library) and the newest sensitivity with the same name.
+- Shows: fixed label "Based on N simulated runs with assumed inputs. These ranges show simulation randomness and
+  assumed-input sensitivity, not real-world prediction." + "Numbers are assumed until calibrated" (top notice stays);
+  preview warning; n + seeds + what changes between runs; danger/warn chance cards (count of n, 95% interval, <20 warning);
+  per metric: median, band 5-95% + mean CI + median tick, running mean + CI sparkline with settled / not settled chip;
+  tornado per metric (tabs): bars low/high mean around the base mean, ranks, faded = too small to tell apart, sentence.
+- build_static.py copies output/ensembles and output/sensitivity into dist/ when they exist.
+- Gotcha: an older serve.py left running on a port serves OLD API code (e.g. a stale calibration count) — check
+  serve.log for "Port ... already in use" before trusting a screenshot.
 
 ## Static demo deploy (Vercel)
 - `.venv/bin/python scripts/build_static.py [--runs <ids or patterns>] [--frame-step N] [--max-file-mb 50]` -> dist/

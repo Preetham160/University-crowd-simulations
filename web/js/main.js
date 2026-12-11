@@ -3,6 +3,7 @@
 import { createCampusScene, TYPE_COLORS } from "./scene.js";
 import { setupWhatIf } from "./whatif.js";
 import { setupLive } from "./live.js";
+import { setupUncertainty } from "./uncertainty.js";
 
 const $ = (s) => document.querySelector(s);
 const fmt = (n) => Number(n).toLocaleString("en-IN");
@@ -245,6 +246,7 @@ $("#btn-rotate").onclick = (e) => view.setAutoRotate(e.currentTarget.classList.t
 
 // ---------- what-if panel + before/after comparison (Stage 8) ----------
 setupWhatIf({ runs, runId, replay, params, staticDemo: !!STATIC });
+setupUncertainty({ scenario: replay?.meta.scenario ?? "normal_day", params });   // Stage 12: ranges + tornado
 if (STATIC) {
   document.body.classList.add("static-demo");
   const b = document.createElement("div");

@@ -123,6 +123,11 @@ def main() -> None:
         (dst / "replay.json").write_text(json.dumps(replay, separators=(",", ":")))
     ids = {e["id"] for e in chosen}
     (out / "output" / "runs" / "index.json").write_text(json.dumps([e for e in index if e["id"] in ids]))
+    # Stage 12: Uncertainty sheet results (small JSON summaries + CSVs, copied as they are)
+    for kind in ("ensembles", "sensitivity"):
+        src = RUNS.parent / kind
+        if (src / "index.json").exists():
+            shutil.copytree(src, out / "output" / kind)
 
     # safety: no secrets, no .env files
     files = [p for p in out.rglob("*") if p.is_file()]
